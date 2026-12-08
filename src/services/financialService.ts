@@ -179,6 +179,30 @@ export async function listTransactions(
   return safeParse(FinancialTransactionListResponseSchema, raw, 'listTransactions');
 }
 
+/** Maior `pageSize` aceito pela API em /list. */
+export const MAX_TRANSACTION_PAGE_SIZE = 1000;
+
+/**
+ * Busca todas as páginas do filtro (de `MAX_TRANSACTION_PAGE_SIZE` em `MAX_TRANSACTION_PAGE_SIZE`)
+ * até alcançar `totalCount`. Use quando a tela precisa do conjunto inteiro, como os totais do mês.
+ * `page` e `pageSize` do filtro são ignorados.
+ */
+export async function listAllTransactions(
+  filter?: Omit<FinancialTransactionFilter, 'page' | 'pageSize'>,
+  nestId?: string
+): Promise<FinancialTransactionResponse[]> {
+  const items: FinancialTransactionResponse[] = [];
+  for (let page = 1; ; page++) {
+    const result = await listTransactions(
+      { ...filter, page, pageSize: MAX_TRANSACTION_PAGE_SIZE },
+      nestId
+    );
+    items.push(...result.items);
+    // Para também em página vazia: evita laço infinito se o total mudar durante a busca.
+    if (result.items.length === 0 || items.length >= result.totalCount) return items;
+  }
+}
+
 export async function getTransactionById(
   id: string,
   nestId?: string

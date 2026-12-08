@@ -118,5 +118,10 @@
     "workerDirectory": [
       "public"
     ]
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "sharp@0.34.5": true,
+    "msw@2.15.0": true
   }
 }

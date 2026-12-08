@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { cn } from "@/lib/utils";
-import manifest from "./manifest.json";
 import "./weather-icon.css";
+
+import { type CSSProperties,useEffect, useMemo, useRef, useState } from "react";
+
+import { cn } from "@/lib/utils";
+
+import manifest from "./manifest.json";
 
 export type WeatherIconName = keyof typeof manifest.icons;
 

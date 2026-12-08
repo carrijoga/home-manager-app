@@ -107,10 +107,10 @@ export function FinancialV2() {
       try {
         const [dashboard, list] = await Promise.all([
           financialService.getFinancialDashboard(month.getMonth() + 1, month.getFullYear(), nestId),
-          financialService.listTransactions({ ...getMonthRange(month), pageSize: 1000 }, nestId),
+          financialService.listAllTransactions(getMonthRange(month), nestId),
         ]);
         setDashboardData(dashboard);
-        setMonthTransactions(list?.items ?? []);
+        setMonthTransactions(list);
       } catch {
         if (!silent) showError('Erro ao carregar transações.');
       } finally {

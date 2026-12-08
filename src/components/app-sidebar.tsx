@@ -6,7 +6,6 @@ import {
   HelpCircle,
   History,
   LogOut,
-
   MessageSquarePlus,
   Moon,
   Settings,

@@ -313,7 +313,7 @@ export function ChangelogPage() {
           <div className="flex items-center justify-between rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2 text-xs">
             <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
               <span className="font-semibold text-foreground">Filtro ativo:</span>
-              {searchTerm && <span>Busca: "{searchTerm}"</span>}
+              {searchTerm && <span>Busca: &ldquo;{searchTerm}&rdquo;</span>}
               {selectedType !== 'ALL' && (
                 <Badge variant="secondary" className="text-[10px]">
                   {getTypeConfig(selectedType).label}

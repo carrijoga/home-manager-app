@@ -46,12 +46,12 @@ export function UpcomingBillsCard({ bills, onPay }: UpcomingBillsCardProps) {
                     color: bill.isOverdue ? 'var(--destructive)' : 'var(--muted-foreground)',
                   }}
                 >
-                  {getDueLabel(String(bill.dueDate))}
+                  {bill.dueDate === null ? 'sem vencimento' : getDueLabel(String(bill.dueDate))}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <span className="font-ui text-sm font-semibold text-foreground">
-                  {formatCurrency(Number(bill.value))}
+                  {formatCurrency(Number(bill.remainingValue))}
                 </span>
                 <button
                   type="button"

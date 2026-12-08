@@ -172,6 +172,8 @@ export const FinancialTransactionUpcomingBillResponseSchema = z.object({
   financialTransactionId: UuidSchema,
   description: z.string(),
   value: MoneySchema,
+  /** O que falta quitar: `value` menos o que pagamentos parciais já liquidaram. */
+  remainingValue: MoneySchema,
   dueDate: DateTimeSchema.nullable(),
   isOverdue: z.boolean(),
 });

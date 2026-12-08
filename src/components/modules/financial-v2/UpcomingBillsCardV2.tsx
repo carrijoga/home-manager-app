@@ -30,13 +30,15 @@ export function UpcomingBillsCardV2({
 }: UpcomingBillsCardV2Props) {
   const overdueBills = bills.filter((b) => b.isOverdue);
   const overdueCount = overdueBills.length;
-  const overdueTotal = overdueBills.reduce((sum, b) => sum + Number(b.value), 0);
-  const totalUpcomingValue = bills.reduce((sum, b) => sum + Number(b.value), 0);
+  const overdueTotal = overdueBills.reduce((sum, b) => sum + Number(b.remainingValue), 0);
+  const totalUpcomingValue = bills.reduce((sum, b) => sum + Number(b.remainingValue), 0);
 
-  // Ordena colocando as vencidas primeiro (data mais antiga primeiro), seguidas das próximas
+  // Vencidas primeiro (data mais antiga primeiro), depois as próximas; sem vencimento por último
   const sortedBills = [...bills].sort((a, b) => {
     if (a.isOverdue && !b.isOverdue) return -1;
     if (!a.isOverdue && b.isOverdue) return 1;
+    if (a.dueDate === null) return b.dueDate === null ? 0 : 1;
+    if (b.dueDate === null) return -1;
     return new Date(String(a.dueDate)).getTime() - new Date(String(b.dueDate)).getTime();
   });
 
@@ -106,12 +108,12 @@ export function UpcomingBillsCardV2({
             <Sparkles size={20} />
           </div>
           <p className="text-sm font-bold">Tudo quitado e em dia!</p>
-          <p className="text-xs text-chart-2/80">Nenhuma conta pendente ou vencida para este período.</p>
+          <p className="text-xs text-chart-2/80">Nenhuma conta vencida ou vencendo neste mês.</p>
         </div>
       ) : (
         <ul className="flex flex-col gap-2">
           {sortedBills.slice(0, 5).map((bill) => {
-            const dueText = getDueLabel(String(bill.dueDate));
+            const dueText = bill.dueDate === null ? 'sem vencimento' : getDueLabel(String(bill.dueDate));
             const isToday = dueText.includes('hoje');
 
             return (
@@ -155,7 +157,7 @@ export function UpcomingBillsCardV2({
                       bill.isOverdue ? 'text-destructive' : 'text-foreground'
                     }`}
                   >
-                    {formatCurrency(Number(bill.value))}
+                    {formatCurrency(Number(bill.remainingValue))}
                   </span>
                   <button
                     type="button"

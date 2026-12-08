@@ -248,27 +248,38 @@ export async function getFinancialDashboard(
     const curExpenses = sumExpenses(inMonth);
     const prevExpenses = sumExpenses(inPrev);
 
+    // Espelha o backend: vencidas (qualquer mês) + vencendo no mês + sem vencimento lançadas no mês.
     const today = new Date().toISOString().slice(0, 10);
-    const limit = new Date();
-    limit.setDate(limit.getDate() + 7);
-    const limitIso = limit.toISOString().slice(0, 10);
+    const monthKey = `${year}-${String(month).padStart(2, '0')}`;
+    const isInMonth = (t: FinancialTransactionResponse) => inMonth.includes(t);
 
-    const upcomingBills = inMonth
-      .filter(
-        (t) =>
-          t.transactionType === TransactionType.Expense &&
-          t.paymentStatus !== PaymentStatus.Paid &&
-          t.dueDate !== null &&
-          String(t.dueDate).slice(0, 10) <= limitIso
-      )
-      .sort((a, b) => String(a.dueDate ?? '').localeCompare(String(b.dueDate ?? '')))
-      .map((t) => ({
-        financialTransactionId: t.financialTransactionId,
-        description: t.description,
-        value: Number(t.value),
-        dueDate: t.dueDate,
-        isOverdue: t.dueDate !== null && String(t.dueDate).slice(0, 10) < today,
-      }));
+    const upcomingBills = mockStore
+      .filter((t) => {
+        if (t.transactionType !== TransactionType.Expense) return false;
+        if (t.paymentStatus === PaymentStatus.Paid) return false;
+        if (t.dueDate === null) return isInMonth(t);
+        const due = String(t.dueDate).slice(0, 10);
+        return due < today || due.slice(0, 7) === monthKey;
+      })
+      .sort((a, b) => {
+        if (a.dueDate === null) return b.dueDate === null ? 0 : 1;
+        if (b.dueDate === null) return -1;
+        return String(a.dueDate).localeCompare(String(b.dueDate));
+      })
+      .map((t) => {
+        const settled = (t.payments ?? []).reduce(
+          (sum, p) => sum + Number(p.amount ?? 0) + Number(p.discount ?? 0) - Number(p.interest ?? 0),
+          0
+        );
+        return {
+          financialTransactionId: t.financialTransactionId,
+          description: t.description,
+          value: Number(t.value),
+          remainingValue: Math.max(0, Number(t.value) - settled),
+          dueDate: t.dueDate,
+          isOverdue: t.dueDate !== null && String(t.dueDate).slice(0, 10) < today,
+        };
+      });
 
     // Espelha o backend: gastos somados pela categoria PRINCIPAL, com ícone/cor dela.
     const tree = await categoryService.listCategories(undefined);

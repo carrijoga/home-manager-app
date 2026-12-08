@@ -247,11 +247,28 @@ const Financial = () => {
     }
   };
 
-  const handlePayBill = (bill: FinancialTransactionUpcomingBillResponse) => {
+  // Contas vencidas de outros meses não estão em monthTransactions: busca pelo id.
+  const handlePayBill = async (bill: FinancialTransactionUpcomingBillResponse) => {
     const tx = monthTransactions.find(
       (t) => t.financialTransactionId === bill.financialTransactionId
     );
-    if (tx) setPayingTx(tx);
+    if (tx) {
+      setPayingTx(tx);
+      return;
+    }
+    try {
+      const loadedTx = await financialService.getTransactionById(
+        bill.financialTransactionId,
+        nestId
+      );
+      if (loadedTx) {
+        setPayingTx(loadedTx);
+      } else {
+        showError('Não foi possível carregar os detalhes desta conta para pagamento.');
+      }
+    } catch {
+      showError('Não foi possível carregar os detalhes desta conta para pagamento.');
+    }
   };
 
   const openCreate = () => {

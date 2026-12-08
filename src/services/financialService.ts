@@ -69,9 +69,13 @@ let mockStore: FinancialTransactionResponse[] = mockTransactions.map((t) => ({
 const delay = <T>(value: T, ms = 100): Promise<T> =>
   new Promise((resolve) => setTimeout(() => resolve(value), ms));
 
+/**
+ * Quanto do valor do lançamento já foi quitado — espelha FinancialTransaction.RecalculatePaymentStatus da API.
+ * `amount` é o valor efetivamente pago; desconto quita sem dinheiro sair, juros são pagos sem quitar o valor.
+ */
 function getPaidSum(t: FinancialTransactionResponse): number {
   return t.payments.reduce(
-    (sum, p) => sum + Number(p.amount ?? 0) + Number(p.interest ?? 0) - Number(p.discount ?? 0),
+    (sum, p) => sum + Number(p.amount ?? 0) + Number(p.discount ?? 0) - Number(p.interest ?? 0),
     0
   );
 }

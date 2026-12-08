@@ -248,7 +248,7 @@ export async function getFinancialDashboard(
     const curExpenses = sumExpenses(inMonth);
     const prevExpenses = sumExpenses(inPrev);
 
-    // Espelha o backend: vencidas (qualquer mês) + vencendo no mês + sem vencimento lançadas no mês.
+    // Espelha o backend: vencendo no mês (lançadas em qualquer mês) + sem vencimento lançadas no mês.
     const today = new Date().toISOString().slice(0, 10);
     const monthKey = `${year}-${String(month).padStart(2, '0')}`;
     const isInMonth = (t: FinancialTransactionResponse) => inMonth.includes(t);
@@ -258,8 +258,7 @@ export async function getFinancialDashboard(
         if (t.transactionType !== TransactionType.Expense) return false;
         if (t.paymentStatus === PaymentStatus.Paid) return false;
         if (t.dueDate === null) return isInMonth(t);
-        const due = String(t.dueDate).slice(0, 10);
-        return due < today || due.slice(0, 7) === monthKey;
+        return String(t.dueDate).slice(0, 7) === monthKey;
       })
       .sort((a, b) => {
         if (a.dueDate === null) return b.dueDate === null ? 0 : 1;

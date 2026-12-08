@@ -19,6 +19,7 @@ import {
 } from '@/components/ui';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { resolveUserAvatar } from '@/constants/koboyoAvatars';
+import { getCurrentLanguage } from '@/i18n/language';
 import { formatTaskCategory } from '@/lib/taskCategories';
 import type { NestMember } from '@/schemas/nest';
 import * as taskService from '@/services/taskService';
@@ -38,7 +39,7 @@ function formatDate(dateStr?: string | null) {
   if (!dateStr) return null;
   const date = new Date(dateStr);
   if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat('pt-BR', {
+  return new Intl.DateTimeFormat(getCurrentLanguage(), {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',

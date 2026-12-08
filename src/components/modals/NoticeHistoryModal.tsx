@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui';
+import { getCurrentLanguage } from '@/i18n/language';
 import { PRIORITY_LABELS } from '@/schemas/enums';
 import * as noticeService from '@/services/noticeService';
 import type { Notice } from '@/types';
@@ -23,7 +24,7 @@ function formatHistoryDate(dateStr?: string) {
   if (!dateStr) return '';
   const date = new Date(dateStr);
   if (Number.isNaN(date.getTime())) return '';
-  return new Intl.DateTimeFormat('pt-BR', {
+  return new Intl.DateTimeFormat(getCurrentLanguage(), {
     day: '2-digit',
     month: 'short',
     year: 'numeric',

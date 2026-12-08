@@ -10,6 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui';
+import { getCurrentLanguage } from '@/i18n/language';
 import { formatTaskCategory } from '@/lib/taskCategories';
 import { cn } from '@/lib/utils';
 import type { Task } from '@/types';
@@ -153,7 +154,7 @@ export const KanbanCard = memo(function KanbanCard({
                   ) : (
                     <>
                       <CalendarDays size={10} />
-                      {new Date(task.dueDate).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
+                      {new Date(task.dueDate).toLocaleDateString(getCurrentLanguage(), { day: '2-digit', month: '2-digit' })}
                     </>
                   )}
                 </span>

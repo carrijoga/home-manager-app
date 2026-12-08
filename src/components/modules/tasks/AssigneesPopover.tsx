@@ -5,6 +5,7 @@ import { partProgress } from '@/components/modules/tasks/taskParts';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { resolveUserAvatar } from '@/constants/koboyoAvatars';
+import { getCurrentLanguage } from '@/i18n/language';
 import { cn } from '@/lib/utils';
 import type { Task } from '@/types';
 
@@ -21,7 +22,7 @@ function formatDoneAt(iso: string | null): string | null {
   if (!iso) return null;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat('pt-BR', {
+  return new Intl.DateTimeFormat(getCurrentLanguage(), {
     day: '2-digit',
     month: '2-digit',
     hour: '2-digit',

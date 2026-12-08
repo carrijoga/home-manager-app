@@ -1,9 +1,10 @@
+import { getCurrentLanguage } from '@/i18n/language';
 import type { PaymentCardInvoice } from '@/schemas/payment-card';
 import { formatCurrency } from '@/utils/dashboardMetrics';
 
 const formatMonth = (month: string) => {
   const [y, m] = month.split('-').map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  return new Date(y, m - 1, 1).toLocaleDateString(getCurrentLanguage(), { month: 'long', year: 'numeric' });
 };
 
 interface PaymentCardInvoiceProps {

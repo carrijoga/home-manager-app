@@ -3,7 +3,7 @@
  *
  * Componente de seleção de data com comportamento inteligente:
  * - Se nenhuma data for fornecida, usa a data atual automaticamente
- * - Formato de exibição: DD/MM/YYYY
+ * - Formato de exibição segue o idioma ativo (pt-BR/es-ES: DD/MM/YYYY · en-US: MM/DD/YYYY)
  * - Permite navegação por teclado
  * - Destaca visualmente a data de hoje
  *
@@ -19,15 +19,23 @@
  * ```
  */
 
-import { format } from 'date-fns';
-import { ptBR } from 'date-fns/locale';
+import { format, type Locale } from 'date-fns';
+import { enUS, es, ptBR } from 'date-fns/locale';
 import { Calendar as CalendarIcon } from 'lucide-react';
 import * as React from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { useTranslation } from '@/hooks/useTranslation';
+import type { SupportedLanguage } from '@/i18n/types';
 import { cn } from '@/lib/utils';
+
+const DATE_FNS_LOCALES: Record<SupportedLanguage, Locale> = {
+  'pt-BR': ptBR,
+  'en-US': enUS,
+  'es-ES': es,
+};
 
 export interface DatePickerProps {
   /**
@@ -42,7 +50,7 @@ export interface DatePickerProps {
 
   /**
    * Texto do placeholder quando nenhuma data está selecionada.
-   * @default "Selecione uma data"
+   * @default t('common.selectDate') — "Selecione uma data" no idioma ativo
    */
   placeholder?: string;
 
@@ -71,12 +79,14 @@ export interface DatePickerProps {
 export function DatePicker({
   value,
   onChange,
-  placeholder = 'Selecione uma data',
+  placeholder,
   disabled = false,
   className,
   defaultToToday = false,
   fromDate,
 }: DatePickerProps) {
+  const { t, language } = useTranslation();
+  const dateFnsLocale = DATE_FNS_LOCALES[language];
   const [open, setOpen] = React.useState(false);
 
   // Determina a data a ser exibida
@@ -107,9 +117,10 @@ export function DatePicker({
         >
           <CalendarIcon className="mr-2 h-4 w-4" />
           {displayDate ? (
-            format(displayDate, 'dd/MM/yyyy', { locale: ptBR })
+            // 'P' = data curta do idioma (dd/MM/yyyy em pt/es, MM/dd/yyyy em en)
+            format(displayDate, 'P', { locale: dateFnsLocale })
           ) : (
-            <span>{placeholder}</span>
+            <span>{placeholder ?? t('common.selectDate')}</span>
           )}
         </Button>
       </PopoverTrigger>
@@ -119,7 +130,7 @@ export function DatePicker({
           selected={displayDate}
           onSelect={handleSelect}
           initialFocus
-          locale={ptBR}
+          locale={dateFnsLocale}
           disabled={fromDate ? (date) => date < fromDate : undefined}
           className="bg-background text-foreground"
         />

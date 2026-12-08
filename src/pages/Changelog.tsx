@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useTranslation } from '@/hooks/useTranslation';
 import type {
   ChangelogItem,
   ChangelogType,
@@ -34,51 +35,45 @@ import type {
   VersionHistoryItem,
 } from '@/schemas/version';
 import { getChangelogHistory, getCurrentVersion } from '@/services/versionService';
-import { formatDateBR } from '@/utils/formatters';
+import { formatDate } from '@/utils/formatters';
 
 type FilterType = 'ALL' | ChangelogType;
 
 const TYPE_CONFIG: Record<
   string,
-  { label: string; bgClass: string; textClass: string; borderClass: string; icon: React.ElementType }
+  { bgClass: string; textClass: string; borderClass: string; icon: React.ElementType }
 > = {
   Added: {
-    label: 'Novidade',
     bgClass: 'bg-emerald-500/10 dark:bg-emerald-500/20',
     textClass: 'text-emerald-700 dark:text-emerald-300',
     borderClass: 'border-emerald-500/25',
     icon: Sparkles,
   },
   Fixed: {
-    label: 'Correção',
     bgClass: 'bg-amber-500/10 dark:bg-amber-500/20',
     textClass: 'text-amber-700 dark:text-amber-300',
     borderClass: 'border-amber-500/25',
     icon: Bug,
   },
   Changed: {
-    label: 'Melhoria',
     bgClass: 'bg-blue-500/10 dark:bg-blue-500/20',
     textClass: 'text-blue-700 dark:text-blue-300',
     borderClass: 'border-blue-500/25',
     icon: Wrench,
   },
   Security: {
-    label: 'Segurança',
     bgClass: 'bg-violet-500/10 dark:bg-violet-500/20',
     textClass: 'text-violet-700 dark:text-violet-300',
     borderClass: 'border-violet-500/25',
     icon: ShieldCheck,
   },
   Removed: {
-    label: 'Removido',
     bgClass: 'bg-rose-500/10 dark:bg-rose-500/20',
     textClass: 'text-rose-700 dark:text-rose-300',
     borderClass: 'border-rose-500/25',
     icon: Trash2,
   },
   Deprecated: {
-    label: 'Descontinuado',
     bgClass: 'bg-orange-500/10 dark:bg-orange-500/20',
     textClass: 'text-orange-700 dark:text-orange-300',
     borderClass: 'border-orange-500/25',
@@ -89,7 +84,6 @@ const TYPE_CONFIG: Record<
 function getTypeConfig(type: string) {
   return (
     TYPE_CONFIG[type] ?? {
-      label: type,
       bgClass: 'bg-muted',
       textClass: 'text-muted-foreground',
       borderClass: 'border-border/50',
@@ -99,6 +93,7 @@ function getTypeConfig(type: string) {
 }
 
 export function ChangelogPage() {
+  const { t, language } = useTranslation();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -117,6 +112,10 @@ export function ChangelogPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedType, setSelectedType] = useState<FilterType>('ALL');
 
+  // Tipos desconhecidos (vindos da API) exibem o próprio valor
+  const getTypeLabel = (type: string) =>
+    type in TYPE_CONFIG ? t(`changelog.types.${type}`) : type;
+
   const fetchChangelogData = useCallback(async (page: number) => {
     setLoading(true);
     setError(null);
@@ -134,13 +133,13 @@ export function ChangelogPage() {
         setCurrentVersionInfo(currentInfo);
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erro ao carregar o histórico de versões.';
+      const msg = err instanceof Error ? err.message : t('changelog.loadError');
       setError(msg);
       toast.error(msg);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     fetchChangelogData(currentPage);
@@ -201,7 +200,7 @@ export function ChangelogPage() {
                 <History className="size-4" />
               </span>
               <span className="text-xs font-bold uppercase tracking-wider text-primary">
-                Histórico de Atualizações
+                {t('changelog.eyebrow')}
               </span>
             </div>
 
@@ -221,7 +220,7 @@ export function ChangelogPage() {
                     className="h-8 gap-1.5 rounded-xl px-3 text-xs font-medium shadow-2xs"
                   >
                     <Filter className="size-3.5" />
-                    <span>Filtrar</span>
+                    <span>{t('changelog.filter')}</span>
                     {hasActiveFilters && (
                       <span className="flex size-1.5 rounded-full bg-primary-foreground" />
                     )}
@@ -232,7 +231,7 @@ export function ChangelogPage() {
                   <div className="space-y-4">
                     <div className="flex items-center justify-between border-b border-border/40 pb-2">
                       <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                        Filtros de Versão
+                        {t('changelog.filtersTitle')}
                       </span>
                       {hasActiveFilters && (
                         <button
@@ -241,19 +240,21 @@ export function ChangelogPage() {
                           className="flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
                         >
                           <RotateCcw className="size-3" />
-                          <span>Limpar</span>
+                          <span>{t('changelog.clear')}</span>
                         </button>
                       )}
                     </div>
 
                     {/* Busca */}
                     <div className="space-y-1.5">
-                      <label className="text-xs font-medium text-muted-foreground">Buscar</label>
+                      <label className="text-xs font-medium text-muted-foreground">
+                        {t('changelog.searchLabel')}
+                      </label>
                       <div className="relative">
                         <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                         <Input
                           type="text"
-                          placeholder="Buscar termo ou versão..."
+                          placeholder={t('changelog.searchPlaceholder')}
                           value={searchTerm}
                           onChange={(e) => setSearchTerm(e.target.value)}
                           className="h-9 pl-8.5 rounded-xl border-border/60 text-xs"
@@ -263,16 +264,12 @@ export function ChangelogPage() {
 
                     {/* Tipos */}
                     <div className="space-y-1.5">
-                      <label className="text-xs font-medium text-muted-foreground">Tipo de Alteração</label>
+                      <label className="text-xs font-medium text-muted-foreground">
+                        {t('changelog.typeLabel')}
+                      </label>
                       <div className="flex flex-wrap gap-1.5">
-                        {[
-                          { id: 'ALL', label: 'Todos' },
-                          { id: 'Added', label: 'Novidades' },
-                          { id: 'Fixed', label: 'Correções' },
-                          { id: 'Changed', label: 'Melhorias' },
-                          { id: 'Security', label: 'Segurança' },
-                          { id: 'Removed', label: 'Removidos' },
-                        ].map((tab) => {
+                        {['ALL', 'Added', 'Fixed', 'Changed', 'Security', 'Removed'].map((id) => {
+                          const tab = { id, label: t(`changelog.typeFilters.${id}`) };
                           const isActive = selectedType === tab.id;
                           return (
                             <button
@@ -300,10 +297,10 @@ export function ChangelogPage() {
           {/* Título & Subtítulo */}
           <div className="mt-4 space-y-1">
             <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              Notas da Versão & Changelog
+              {t('changelog.title')}
             </h1>
             <p className="max-w-xl text-sm text-muted-foreground">
-              Acompanhe em detalhes todas as novidades, melhorias e correções do Ninho App.
+              {t('changelog.subtitle')}
             </p>
           </div>
         </div>
@@ -312,11 +309,11 @@ export function ChangelogPage() {
         {hasActiveFilters && (
           <div className="flex items-center justify-between rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2 text-xs">
             <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
-              <span className="font-semibold text-foreground">Filtro ativo:</span>
-              {searchTerm && <span>Busca: &ldquo;{searchTerm}&rdquo;</span>}
+              <span className="font-semibold text-foreground">{t('changelog.activeFilter')}</span>
+              {searchTerm && <span>{t('changelog.searchFilter', { term: searchTerm })}</span>}
               {selectedType !== 'ALL' && (
                 <Badge variant="secondary" className="text-[10px]">
-                  {getTypeConfig(selectedType).label}
+                  {getTypeLabel(selectedType)}
                 </Badge>
               )}
             </div>
@@ -326,7 +323,7 @@ export function ChangelogPage() {
               className="flex items-center gap-1 font-medium text-primary hover:underline shrink-0"
             >
               <X className="size-3.5" />
-              <span>Limpar</span>
+              <span>{t('changelog.clear')}</span>
             </button>
           </div>
         )}
@@ -348,7 +345,7 @@ export function ChangelogPage() {
         ) : error ? (
           <EmptyState
             icon={AlertTriangle}
-            title="Falha ao carregar changelog"
+            title={t('changelog.loadErrorTitle')}
             description={error}
             action={
               <Button
@@ -358,18 +355,16 @@ export function ChangelogPage() {
                 className="gap-2 rounded-xl"
               >
                 <RefreshCw className="size-3.5" />
-                <span>Tentar novamente</span>
+                <span>{t('changelog.retry')}</span>
               </Button>
             }
           />
         ) : filteredVersions.length === 0 ? (
           <EmptyState
             icon={History}
-            title="Nenhum registro encontrado"
+            title={t('changelog.emptyTitle')}
             description={
-              hasActiveFilters
-                ? 'Nenhum lançamento corresponde aos filtros selecionados.'
-                : 'Nenhum histórico de versão cadastrado até o momento.'
+              hasActiveFilters ? t('changelog.emptyFiltered') : t('changelog.emptyNone')
             }
             action={
               hasActiveFilters ? (
@@ -380,7 +375,7 @@ export function ChangelogPage() {
                   className="gap-2 rounded-xl"
                 >
                   <RotateCcw className="size-3.5" />
-                  <span>Limpar filtros</span>
+                  <span>{t('changelog.clearFilters')}</span>
                 </Button>
               ) : undefined
             }
@@ -409,20 +404,20 @@ export function ChangelogPage() {
 
                       {isCurrent && (
                         <Badge variant="default" className="text-[10px] font-semibold bg-emerald-600 hover:bg-emerald-600 text-white">
-                          Versão Atual
+                          {t('changelog.currentVersion')}
                         </Badge>
                       )}
 
                       {isLatest && !isCurrent && (
                         <Badge variant="secondary" className="text-[10px] font-medium">
-                          Mais Recente
+                          {t('changelog.latest')}
                         </Badge>
                       )}
                     </div>
 
                     <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <Calendar className="size-3.5 text-muted-foreground/70" />
-                      <span>{formatDateBR(item.releaseDate)}</span>
+                      <span>{formatDate(item.releaseDate, language)}</span>
                     </div>
                   </div>
 
@@ -442,7 +437,7 @@ export function ChangelogPage() {
                               className={`flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${typeInfo.bgClass} ${typeInfo.textClass} ${typeInfo.borderClass}`}
                             >
                               <Icon className="size-3 shrink-0" />
-                              <span>{typeInfo.label}</span>
+                              <span>{getTypeLabel(changelog.type)}</span>
                             </span>
                             <h4 className="text-sm font-semibold text-foreground">
                               {changelog.title}
@@ -468,8 +463,11 @@ export function ChangelogPage() {
         {pageCount > 1 && !loading && (
           <div className="flex items-center justify-between border-t border-border/40 pt-4">
             <span className="text-xs text-muted-foreground">
-              Página <strong className="text-foreground">{currentPage}</strong> de{' '}
-              <strong className="text-foreground">{pageCount}</strong> ({totalCount} registros)
+              {t('changelog.page')} <strong className="text-foreground">{currentPage}</strong>{' '}
+              {t('changelog.of')} <strong className="text-foreground">{pageCount}</strong>{' '}
+              {t(totalCount === 1 ? 'changelog.recordsOne' : 'changelog.recordsOther', {
+                count: totalCount,
+              })}
             </span>
 
             <div className="flex items-center gap-2">
@@ -481,7 +479,7 @@ export function ChangelogPage() {
                 className="h-8 gap-1 rounded-xl text-xs"
               >
                 <ChevronLeft className="size-3.5" />
-                <span>Anterior</span>
+                <span>{t('changelog.previous')}</span>
               </Button>
 
               <Button
@@ -491,7 +489,7 @@ export function ChangelogPage() {
                 onClick={() => setCurrentPage((prev) => Math.min(prev + 1, pageCount))}
                 className="h-8 gap-1 rounded-xl text-xs"
               >
-                <span>Próxima</span>
+                <span>{t('changelog.next')}</span>
                 <ChevronRight className="size-3.5" />
               </Button>
             </div>

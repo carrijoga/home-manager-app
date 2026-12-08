@@ -54,6 +54,7 @@ import { resolveUserAvatar } from '@/constants/koboyoAvatars';
 import { useApp } from '@/contexts/AppContext';
 import { useNestPresence } from '@/hooks/useNestPresence';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
+import { getCurrentLanguage } from '@/i18n/language';
 import { cardVariants, pageVariants, transitions } from '@/lib/animations';
 import { CURATED_NEST_ICONS, getIconComponent, KOBOYO_NEST_ICONS } from '@/lib/nestIcons';
 import { cn } from '@/lib/utils';
@@ -120,7 +121,7 @@ function renderInviteStatusBadge(status: number) {
 }
 
 function formatDate(iso: string): string {
-  return new Intl.DateTimeFormat('pt-BR', {
+  return new Intl.DateTimeFormat(getCurrentLanguage(), {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',

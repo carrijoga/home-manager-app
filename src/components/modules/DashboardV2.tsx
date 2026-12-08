@@ -17,6 +17,8 @@ import { useApp } from '@/contexts/AppContext';
 import { useDashboardRealtime } from '@/hooks/useDashboardRealtime';
 import { useNestPresence } from '@/hooks/useNestPresence';
 import { useSignalR } from '@/hooks/useSignalR';
+import { getCurrentLanguage } from '@/i18n/language';
+import { translateUiKey } from '@/i18n/locales';
 import {
   getWeatherPreferences,
   saveWeatherPreferences,
@@ -168,15 +170,16 @@ export const DashboardV2: FC = () => {
       (startOfEvent.getTime() - startOfToday.getTime()) / (24 * 60 * 60 * 1000)
     );
 
-    const timeLabel = new Intl.DateTimeFormat('pt-BR', {
+    const timeLabel = new Intl.DateTimeFormat(getCurrentLanguage(), {
       hour: '2-digit',
       minute: '2-digit',
     }).format(date);
 
-    if (dayDiff === 0) return `Hoje • ${timeLabel}`;
-    if (dayDiff === 1) return `Amanhã • ${timeLabel}`;
+    const lang = getCurrentLanguage();
+    if (dayDiff === 0) return `${translateUiKey('common.today', lang)} • ${timeLabel}`;
+    if (dayDiff === 1) return `${translateUiKey('common.tomorrow', lang)} • ${timeLabel}`;
 
-    const weekday = new Intl.DateTimeFormat('pt-BR', { weekday: 'short' })
+    const weekday = new Intl.DateTimeFormat(getCurrentLanguage(), { weekday: 'short' })
       .format(date)
       .replace('.', '');
     return `${weekday} • ${timeLabel}`;

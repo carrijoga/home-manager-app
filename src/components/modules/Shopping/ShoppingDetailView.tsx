@@ -1,4 +1,4 @@
-import { formatCurrency, formatDateBR } from '@utils/formatters';
+import { formatCurrency, formatDate } from '@utils/formatters';
 import { motion } from 'framer-motion';
 import {
   Calendar,
@@ -34,6 +34,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useSidebar } from '@/components/ui/sidebar';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useTranslation } from '@/hooks/useTranslation';
 import { formatCategoryLabel } from '@/lib/categories';
 import { cn } from '@/lib/utils';
 import { ShoppingItemStatus } from '@/schemas/enums';
@@ -141,6 +142,7 @@ interface ShoppingDetailViewProps {
 }
 
 export function ShoppingDetailView(props: ShoppingDetailViewProps) {
+  const { language } = useTranslation();
   const { state: sidebarState, isMobile } = useSidebar();
   const {
     detailData,
@@ -554,7 +556,7 @@ export function ShoppingDetailView(props: ShoppingDetailViewProps) {
                         <span className="text-muted-foreground">Valor pago</span>
                         <div className="text-right">
                           <span className="text-base font-bold text-emerald-600 dark:text-emerald-400">
-                            {itemSpent != null ? formatCurrency(itemSpent) : '---'}
+                            {itemSpent != null ? formatCurrency(itemSpent, language) : '---'}
                           </span>
                           {isMultiQty && selectedItem.price != null && (
                             <span className="block text-[11px] font-normal text-muted-foreground">
@@ -570,7 +572,7 @@ export function ShoppingDetailView(props: ShoppingDetailViewProps) {
                           <span className="text-muted-foreground">Estimado</span>
                           <div className="text-right">
                             <span className="font-medium text-muted-foreground/80 line-through">
-                              {formatCurrency(itemEstimated)}
+                              {formatCurrency(itemEstimated, language)}
                             </span>
                             {isMultiQty && selectedItem.estimatedPrice != null && (
                               <span className="block text-[11px] font-normal text-muted-foreground/70">
@@ -588,7 +590,7 @@ export function ShoppingDetailView(props: ShoppingDetailViewProps) {
                             <TrendingDown size={14} /> Economia
                           </span>
                           <span>
-                            -{formatCurrency(itemSavings.diff)} ({itemSavings.pct}%)
+                            -{formatCurrency(itemSavings.diff, language)} ({itemSavings.pct}%)
                           </span>
                         </div>
                       )}
@@ -598,7 +600,7 @@ export function ShoppingDetailView(props: ShoppingDetailViewProps) {
                             <TrendingUp size={14} /> Acréscimo
                           </span>
                           <span>
-                            +{formatCurrency(itemSavings.diff)} ({itemSavings.pct}%)
+                            +{formatCurrency(itemSavings.diff, language)} ({itemSavings.pct}%)
                           </span>
                         </div>
                       )}
@@ -610,7 +612,7 @@ export function ShoppingDetailView(props: ShoppingDetailViewProps) {
                             <Calendar size={13} /> Data da compra
                           </span>
                           <span className="font-medium text-foreground">
-                            {formatDateBR(selectedItem.purchasedAt)}
+                            {formatDate(selectedItem.purchasedAt, language)}
                           </span>
                         </div>
                       )}
@@ -621,7 +623,7 @@ export function ShoppingDetailView(props: ShoppingDetailViewProps) {
                       <span className="text-muted-foreground">Estimativa</span>
                       <div className="text-right">
                         <span className="font-semibold text-foreground">
-                          {itemEstimated != null ? formatCurrency(itemEstimated) : 'Não informado'}
+                          {itemEstimated != null ? formatCurrency(itemEstimated, language) : 'Não informado'}
                         </span>
                         {isMultiQty && selectedItem.estimatedPrice != null && (
                           <span className="block text-[11px] font-normal text-muted-foreground">
@@ -887,7 +889,7 @@ export function ShoppingDetailView(props: ShoppingDetailViewProps) {
             </div>
             <div>
               <p className="font-display text-base sm:text-xl font-bold text-foreground tabular-nums leading-tight">
-                {totalEstimated > 0 ? formatCurrency(remaining) : '—'}
+                {totalEstimated > 0 ? formatCurrency(remaining, language) : '—'}
               </p>
               <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 Restante estimado

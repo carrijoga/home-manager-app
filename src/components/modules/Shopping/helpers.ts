@@ -1,3 +1,4 @@
+import { getCurrentLanguage } from '@/i18n/language';
 import { UNIT_TYPE_LABELS } from '@/schemas/enums';
 
 import type { ItemFormData, ListFormData, PurchaseFormData } from './types';
@@ -12,7 +13,7 @@ export function fromISOMonthYear(isoStr: string): string {
 }
 
 export function formatMonthYearPT(isoStr: string): string {
-  return new Date(isoStr).toLocaleDateString('pt-BR', {
+  return new Date(isoStr).toLocaleDateString(getCurrentLanguage(), {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
@@ -20,7 +21,7 @@ export function formatMonthYearPT(isoStr: string): string {
 }
 
 export function formatMonthYearShort(ymStr: string): string {
-  return new Date(`${ymStr}-01T00:00:00Z`).toLocaleDateString('pt-BR', {
+  return new Date(`${ymStr}-01T00:00:00Z`).toLocaleDateString(getCurrentLanguage(), {
     month: 'short',
     year: 'numeric',
     timeZone: 'UTC',

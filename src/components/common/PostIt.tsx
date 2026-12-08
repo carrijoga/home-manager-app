@@ -12,6 +12,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { getCurrentLanguage } from '@/i18n/language';
 
 interface PostItProps {
   noticeId: string;
@@ -299,7 +300,7 @@ const PostIt = forwardRef<HTMLDivElement, PostItProps>(
                   </span>
                 )}
                 <span>
-                  {new Date(date).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}
+                  {new Date(date).toLocaleDateString(getCurrentLanguage(), { day: '2-digit', month: '2-digit' })}
                 </span>
               </div>
             </div>

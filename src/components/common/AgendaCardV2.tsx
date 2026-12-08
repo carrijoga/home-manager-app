@@ -1,3 +1,4 @@
+import { getCurrentLanguage } from '@/i18n/language';
 import { cn } from '@/lib/utils';
 
 import { AnimatedNumber } from './AnimatedNumber';
@@ -10,8 +11,6 @@ interface AgendaCardV2Props {
   onClick?: () => void;
   className?: string;
 }
-
-const WEEKDAY_LABEL = new Intl.DateTimeFormat('pt-BR', { weekday: 'short' });
 
 /**
  * AgendaCardV2 — Card de Agenda do dashboard-v2.
@@ -27,7 +26,7 @@ export function AgendaCardV2({
 }: AgendaCardV2Props) {
   const today = new Date();
   const dayNumber = today.getDate();
-  const weekdayLabel = WEEKDAY_LABEL.format(today).replace('.', '').toUpperCase();
+  const weekdayLabel = new Intl.DateTimeFormat(getCurrentLanguage(), { weekday: 'short' }).format(today).replace('.', '').toUpperCase();
 
   return (
     <div

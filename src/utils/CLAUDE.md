@@ -49,10 +49,12 @@ String formatting utilities:
 ```ts
 import { formatCurrency, formatDate, formatTime } from '@/utils/formatters';
 
-formatCurrency(1234.56); // "R$ 1.234,56" (Brazilian format)
-formatDate(new Date()); // "19 de maio de 2026"
-formatTime(new Date()); // "14:30"
+formatCurrency(1234.56); // always BRL; punctuation follows the language: "R$ 1.234,56" (pt-BR) · "R$1,234.56" (en-US)
+formatDate(new Date()); // "19/05/2026" (pt-BR) · "5/19/2026" (en-US) — follows the active language
+formatDateTime(new Date()); // date + time, also language-aware
 ```
+
+`formatDate`/`formatDateTime` default to `getCurrentLanguage()`. In components, pass `language` from `useTranslation()` (`formatDate(d, language)`) so the text re-renders when the user switches language.
 
 Used everywhere dates/currency/times are displayed.
 

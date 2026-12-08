@@ -2,26 +2,51 @@
  * @fileoverview Funções utilitárias para formatação
  */
 
-/**
- * Formata uma data para o padrão brasileiro (dd/mm/yyyy)
- * @param date - Data a ser formatada
- * @returns Data formatada
- */
-export function formatDateBR(date: string | Date): string {
-  const dateObj = typeof date === 'string' ? new Date(date) : date;
-  return dateObj.toLocaleDateString('pt-BR');
-}
+import { getCurrentLanguage } from '@/i18n/language';
+import type { SupportedLanguage } from '@/i18n/types';
 
 /**
- * Formata um valor monetário para o padrão brasileiro
- * @param value - Valor a ser formatado
- * @returns Valor formatado (ex: "R$ 1.234,56")
+ * Formata uma data no padrão do idioma ativo
+ * (pt-BR: 31/12/2026 · en-US: 12/31/2026 · es-ES: 31/12/2026)
+ * @param date - Data a ser formatada
+ * @param language - Idioma; padrão: idioma ativo do usuário. Em componentes, passe o
+ *   `language` de `useTranslation()` para re-renderizar quando o idioma mudar.
+ * @returns Data formatada
  */
-export function formatCurrency(value: number): string {
-  return new Intl.NumberFormat('pt-BR', {
-    style: 'currency',
-    currency: 'BRL',
-  }).format(value);
+export function formatDate(
+  date: string | Date,
+  language: SupportedLanguage = getCurrentLanguage()
+): string {
+  const dateObj = typeof date === 'string' ? new Date(date) : date;
+  return dateObj.toLocaleDateString(language);
+}
+
+// Um Intl.NumberFormat por idioma: criar um a cada chamada é caro em listas grandes
+const currencyFormatters = new Map<SupportedLanguage, Intl.NumberFormat>();
+
+/**
+ * Formata um valor monetário em reais (BRL) com a pontuação do idioma ativo.
+ * A moeda é sempre BRL — só separadores e posição do símbolo mudam.
+ * (pt-BR: "R$ 1.234,56" · en-US: "R$1,234.56" · es-ES: "1234,56 R$")
+ * @param value - Valor a ser formatado
+ * @param language - Idioma; padrão: idioma ativo do usuário
+ * @returns Valor formatado
+ */
+export function formatCurrency(
+  value: number,
+  language: SupportedLanguage = getCurrentLanguage()
+): string {
+  let formatter = currencyFormatters.get(language);
+  if (!formatter) {
+    // narrowSymbol: sem ele, es-ES exibe "BRL" em vez de "R$"
+    formatter = new Intl.NumberFormat(language, {
+      style: 'currency',
+      currency: 'BRL',
+      currencyDisplay: 'narrowSymbol',
+    });
+    currencyFormatters.set(language, formatter);
+  }
+  return formatter.format(value);
 }
 
 /**
@@ -33,13 +58,17 @@ export function generateId(): number {
 }
 
 /**
- * Formata uma data/hora completa para o padrão brasileiro
+ * Formata uma data/hora completa no padrão do idioma ativo
  * @param date - Data a ser formatada
+ * @param language - Idioma; padrão: idioma ativo do usuário
  * @returns Data e hora formatadas
  */
-export function formatDateTimeBR(date: string | Date): string {
+export function formatDateTime(
+  date: string | Date,
+  language: SupportedLanguage = getCurrentLanguage()
+): string {
   const dateObj = typeof date === 'string' ? new Date(date) : date;
-  return dateObj.toLocaleString('pt-BR');
+  return dateObj.toLocaleString(language);
 }
 
 /**
@@ -51,12 +80,12 @@ export function getCurrentDateISO(): string {
 }
 
 /**
- * Obtém o nome do mês atual em português
- * @returns Nome do mês e ano (ex: "Outubro 2025")
+ * Obtém o nome do mês atual no idioma ativo
+ * @returns Nome do mês e ano (ex: "Outubro 2025" · "October 2025")
  */
 export function getCurrentMonthName(): string {
   const now = new Date();
-  const month = now.toLocaleDateString('pt-BR', { month: 'long' });
+  const month = now.toLocaleDateString(getCurrentLanguage(), { month: 'long' });
   const year = now.getFullYear();
   return `${month.charAt(0).toUpperCase() + month.slice(1)} ${year}`;
 }
@@ -87,10 +116,10 @@ export function daysDifference(date1: string | Date, date2: string | Date): numb
 }
 
 export default {
-  formatDateBR,
+  formatDate,
   formatCurrency,
   generateId,
-  formatDateTimeBR,
+  formatDateTime,
   getCurrentDateISO,
   getCurrentMonthName,
   isPastDate,

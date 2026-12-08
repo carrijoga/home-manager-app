@@ -2,6 +2,7 @@ import NumberFlow, { continuous, type Format, type Trend } from '@number-flow/re
 import { Calligraph } from 'calligraph';
 import React, { useEffect, useRef, useState } from 'react';
 
+import { getCurrentLanguage } from '@/i18n/language';
 import { cn } from '@/lib/utils';
 
 export type AnimatedNumberVariant = 'number' | 'slots' | 'odometer';
@@ -15,7 +16,7 @@ export interface AnimatedNumberProps extends React.HTMLAttributes<HTMLElement> {
   suffix?: string;
   /** Opções de formatação Intl.NumberFormat */
   format?: Intl.NumberFormatOptions;
-  /** Locale para formatação (padrão: 'pt-BR') */
+  /** Locale para formatação (padrão: idioma ativo do usuário) */
   locales?: Intl.LocalesArgument;
   /** Direção da rolagem: 'up', 'down' ou automático (usado em odometer) */
   trend?: Trend;
@@ -52,7 +53,7 @@ export function AnimatedNumber({
   prefix = '',
   suffix = '',
   format,
-  locales = 'pt-BR',
+  locales = getCurrentLanguage(),
   trend,
   variant = 'number',
   animation = 'smooth',
@@ -144,7 +145,7 @@ export function AnimatedCurrency({
   maximumFractionDigits = 2,
   signDisplay = 'auto',
   className,
-  locales = 'pt-BR',
+  locales = getCurrentLanguage(),
   animateOnMount = true,
   variant = 'number',
   animation = 'smooth',
@@ -154,6 +155,7 @@ export function AnimatedCurrency({
     ? {
         style: 'currency',
         currency: 'BRL',
+        currencyDisplay: 'narrowSymbol',
         minimumFractionDigits,
         maximumFractionDigits,
         signDisplay,
@@ -194,7 +196,7 @@ export function AnimatedPercent({
   decimals = 0,
   showSign = false,
   className,
-  locales = 'pt-BR',
+  locales = getCurrentLanguage(),
   animateOnMount = true,
   variant = 'number',
   animation = 'smooth',

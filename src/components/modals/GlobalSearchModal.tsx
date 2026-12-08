@@ -13,8 +13,19 @@ import {
 } from '@/components/ui/command';
 import { useApp } from '@/contexts/AppContext';
 import { useDebounce } from '@/hooks/useDebounce';
+import { useTranslation } from '@/hooks/useTranslation';
 import type { SearchResultItem } from '@/services/globalSearchService';
 import { NAVIGATION_ITEMS, searchAll } from '@/services/globalSearchService';
+
+// O campo `group` do serviço é o identificador do grupo; o título exibido vem do i18n
+const GROUP_KEYS: Record<SearchResultItem['group'], string> = {
+  'Páginas & Ações': 'pagesActions',
+  Tarefas: 'tasks',
+  'Lista de Compras': 'shopping',
+  Financeiro: 'financial',
+  Agenda: 'calendar',
+  Avisos: 'notices',
+};
 
 export interface GlobalSearchModalProps {
   open: boolean;
@@ -32,6 +43,7 @@ export function GlobalSearchModal({
   onOpenNestManager,
 }: GlobalSearchModalProps) {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const { activeNestId } = useApp();
 
   const [query, setQuery] = useState('');
@@ -129,7 +141,7 @@ export function GlobalSearchModal({
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange} shouldFilter={false}>
       <CommandInput
-        placeholder="Digite o que procura... (ex: tarefas, mercado, conta, despesa)"
+        placeholder={t('globalSearch.placeholder')}
         value={query}
         onValueChange={setQuery}
       />
@@ -137,13 +149,13 @@ export function GlobalSearchModal({
         {loading && (
           <div className="flex items-center justify-center gap-2 py-3 text-xs text-muted-foreground">
             <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-            <span>Buscando dados adicionais no Ninho...</span>
+            <span>{t('globalSearch.loading')}</span>
           </div>
         )}
 
         {showEmptyState && (
           <div className="py-8 text-center text-sm text-muted-foreground">
-            Nenhum resultado encontrado para &quot;{query}&quot;.
+            {t('globalSearch.noResults', { query })}
           </div>
         )}
 
@@ -152,7 +164,7 @@ export function GlobalSearchModal({
           if (groupItems.length === 0) return null;
 
           return (
-            <CommandGroup key={groupName} heading={groupName}>
+            <CommandGroup key={groupName} heading={t(`globalSearch.groups.${GROUP_KEYS[groupName]}`)}>
               {groupItems.map((item) => {
                 const Icon = item.icon;
                 return (

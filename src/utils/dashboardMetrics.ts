@@ -3,6 +3,9 @@
  * Utilitários para cálculos de métricas do Dashboard
  */
 
+import { getCurrentLanguage } from '@/i18n/language';
+import { formatCurrency as formatBRL } from '@/utils/formatters';
+
 /**
  * Calcula o percentual de mudança entre dois valores
  * @param current - Valor atual
@@ -138,18 +141,18 @@ export function calculateAverage(values: number[]): number {
 }
 
 /**
- * Formata valor monetário para exibição
+ * Formata valor monetário para exibição, com a pontuação do idioma ativo
  * @param value - Valor numérico
  * @param showCurrency - Se deve mostrar o símbolo R$
  * @returns String formatada
  */
 export function formatCurrency(value: number, showCurrency: boolean = true): string {
-  const formatted = value.toLocaleString('pt-BR', {
+  if (showCurrency) return formatBRL(value);
+
+  return value.toLocaleString(getCurrentLanguage(), {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-
-  return showCurrency ? `R$ ${formatted}` : formatted;
 }
 
 /**

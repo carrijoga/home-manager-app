@@ -12,6 +12,8 @@ import {
   User,
 } from 'lucide-react';
 
+import { getCurrentLanguage } from '@/i18n/language';
+import { translateUiKey } from '@/i18n/locales';
 import { formatCategorySummary } from '@/lib/categories';
 import { formatTaskCategory } from '@/lib/taskCategories';
 import * as calendarService from '@/services/calendarService';
@@ -19,6 +21,7 @@ import * as financialService from '@/services/financialService';
 import * as noticeService from '@/services/noticeService';
 import * as shoppingService from '@/services/shoppingService';
 import * as taskService from '@/services/taskService';
+import { formatCurrency } from '@/utils/formatters';
 
 export interface SearchResultItem {
   id: string;
@@ -283,10 +286,7 @@ export async function searchAll(
     matchedTxs.forEach((t) => {
       const isExpense = Number(t.transactionType) === 0;
       const categoryLabel = formatCategorySummary(t.category ?? null);
-      const formattedValue = new Intl.NumberFormat('pt-BR', {
-        style: 'currency',
-        currency: 'BRL',
-      }).format(Number(t.value ?? 0));
+      const formattedValue = formatCurrency(Number(t.value ?? 0));
 
       results.push({
         id: `financial-${t.financialTransactionId}`,
@@ -316,7 +316,7 @@ export async function searchAll(
       .slice(0, 4);
 
     matchedEvents.forEach((e) => {
-      const dateStr = new Date(e.startsAt).toLocaleDateString('pt-BR', {
+      const dateStr = new Date(e.startsAt).toLocaleDateString(getCurrentLanguage(), {
         day: '2-digit',
         month: '2-digit',
         hour: '2-digit',
@@ -351,7 +351,9 @@ export async function searchAll(
         type: 'notice',
         group: 'Avisos',
         title: n.message,
-        subtitle: `Publicado em ${new Date(n.createdAt).toLocaleDateString('pt-BR')}`,
+        subtitle: translateUiKey('globalSearch.publishedOn', getCurrentLanguage(), {
+        date: new Date(n.createdAt).toLocaleDateString(getCurrentLanguage()),
+      }),
         badge: n.isPinned ? 'Fixado' : undefined,
         icon: Home,
         path: '/dashboard',

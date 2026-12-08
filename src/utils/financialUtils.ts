@@ -1,3 +1,5 @@
+import { getCurrentLanguage } from '@/i18n/language';
+import { translateUiKey } from '@/i18n/locales';
 import { PaymentStatus, TransactionType } from '@/schemas/enums';
 import type { FinancialTransactionResponse } from '@/schemas/financial';
 
@@ -40,7 +42,7 @@ export function getMonthRange(month: Date): {
 
 /** "junho de 2026" → "Junho de 2026". */
 export function getMonthLabel(month: Date): string {
-  const label = new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(month);
+  const label = new Intl.DateTimeFormat(getCurrentLanguage(), { month: 'long', year: 'numeric' }).format(month);
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
@@ -51,12 +53,13 @@ export function getDayGroupLabel(isoDateTime: string): string {
   const today = new Date();
   const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const dayDiff = Math.round((startOfDay(today) - startOfDay(date)) / 86_400_000);
-  const dayMonth = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' })
+  const dayMonth = new Intl.DateTimeFormat(getCurrentLanguage(), { day: 'numeric', month: 'short' })
     .format(date)
     .replace('.', '');
-  if (dayDiff === 0) return `Hoje · ${dayMonth}`;
-  if (dayDiff === 1) return `Ontem · ${dayMonth}`;
-  const weekday = new Intl.DateTimeFormat('pt-BR', { weekday: 'short' })
+  const lang = getCurrentLanguage();
+  if (dayDiff === 0) return `${translateUiKey('common.today', lang)} · ${dayMonth}`;
+  if (dayDiff === 1) return `${translateUiKey('common.yesterday', lang)} · ${dayMonth}`;
+  const weekday = new Intl.DateTimeFormat(getCurrentLanguage(), { weekday: 'short' })
     .format(date)
     .replace('.', '');
   return `${weekday} · ${dayMonth}`;

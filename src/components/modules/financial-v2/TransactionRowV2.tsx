@@ -35,6 +35,7 @@ import {
 import type { CheckIconHandle } from '@/components/ui/animated-icons/check';
 import { CheckIcon } from '@/components/ui/animated-icons/check';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
+import { getCurrentLanguage } from '@/i18n/language';
 import { formatCategorySummary } from '@/lib/categories';
 import { PaymentStatus, TransactionType } from '@/schemas/enums';
 import type { FinancialTransactionResponse } from '@/schemas/financial';
@@ -47,7 +48,7 @@ import {
 } from '@/utils/financialUtils';
 
 function formatLocalDate(iso: string): string {
-  return new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString('pt-BR');
+  return new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString(getCurrentLanguage());
 }
 
 interface TransactionRowV2Props {

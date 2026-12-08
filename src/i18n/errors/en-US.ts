@@ -92,6 +92,8 @@ export const enUS: ErrorDictionary = {
   Transaction_DescriptionRequired: 'Transaction description is required.',
   Transaction_DescriptionTooLong: 'Transaction description must not exceed 200 characters.',
   Transaction_DueDateOnlyForExpense: 'Due date can only be set for expense transactions.',
+  Transaction_PageMustBePositive: 'Page must be greater than or equal to 1.',
+  Transaction_PageSizeOutOfRange: 'Page size must be between 1 and 1000.',
   Transaction_TransactionNotFound: 'Financial transaction not found.',
   Transaction_ValueMustBePositive: 'Transaction amount must be greater than zero.',
 

@@ -268,11 +268,7 @@ export async function searchAll(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const rawVal = financialRes.value as any;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const txs: any[] = Array.isArray(rawVal)
-      ? rawVal
-      : Array.isArray(rawVal?.items)
-        ? rawVal.items
-        : [];
+    const txs: any[] = Array.isArray(rawVal?.items) ? rawVal.items : [];
 
     const matchedTxs = txs
       .filter(

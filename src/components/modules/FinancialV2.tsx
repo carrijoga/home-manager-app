@@ -110,7 +110,7 @@ export function FinancialV2() {
           financialService.listTransactions({ ...getMonthRange(month), pageSize: 1000 }, nestId),
         ]);
         setDashboardData(dashboard);
-        setMonthTransactions(list ?? []);
+        setMonthTransactions(list?.items ?? []);
       } catch {
         if (!silent) showError('Erro ao carregar transações.');
       } finally {

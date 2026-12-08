@@ -92,6 +92,8 @@ export const ptBR: ErrorDictionary = {
   Transaction_DescriptionRequired: 'A descrição da transação é obrigatória.',
   Transaction_DescriptionTooLong: 'A descrição da transação deve ter no máximo 200 caracteres.',
   Transaction_DueDateOnlyForExpense: 'Data de vencimento só pode ser informada para despesas.',
+  Transaction_PageMustBePositive: 'A página deve ser maior ou igual a 1.',
+  Transaction_PageSizeOutOfRange: 'O tamanho da página deve estar entre 1 e 1000.',
   Transaction_TransactionNotFound: 'Transação financeira não encontrada.',
   Transaction_ValueMustBePositive: 'O valor da transação deve ser maior que zero.',
 

@@ -8,7 +8,14 @@ import {
   PaymentStatusSchema,
   TransactionTypeSchema,
 } from './enums';
-import { DateSchema, DateTimeSchema, MoneyRequestSchema, MoneySchema, UuidSchema } from './shared';
+import {
+  DateSchema,
+  DateTimeSchema,
+  MoneyRequestSchema,
+  MoneySchema,
+  PaginatedResponseSchema,
+  UuidSchema,
+} from './shared';
 
 // ── Requests ──────────────────────────────────────────────────────────────────
 
@@ -141,8 +148,11 @@ export const FinancialTransactionResponseSchema = z.object({
 });
 export type FinancialTransactionResponse = z.infer<typeof FinancialTransactionResponseSchema>;
 
-// A API retorna um array puro de transações (sem paginação) em /api/financial-transactions/list.
-export const FinancialTransactionListResponseSchema = z.array(FinancialTransactionResponseSchema);
+// /api/financial-transactions/list é paginado: `items` vem do mais recente para o mais antigo
+// (transactionDate desc) e `totalCount` conta todas as transações do filtro.
+export const FinancialTransactionListResponseSchema = PaginatedResponseSchema(
+  FinancialTransactionResponseSchema
+);
 export type FinancialTransactionListResponse = z.infer<
   typeof FinancialTransactionListResponseSchema
 >;

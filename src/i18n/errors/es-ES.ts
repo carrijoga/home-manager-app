@@ -94,6 +94,8 @@ export const esES: ErrorDictionary = {
   Transaction_DescriptionRequired: 'La descripción de la transacción es obligatoria.',
   Transaction_DescriptionTooLong: 'La descripción de la transacción no debe superar los 200 caracteres.',
   Transaction_DueDateOnlyForExpense: 'La fecha de vencimiento solo se puede indicar para gastos.',
+  Transaction_PageMustBePositive: 'La página debe ser mayor o igual a 1.',
+  Transaction_PageSizeOutOfRange: 'El tamaño de página debe estar entre 1 y 1000.',
   Transaction_TransactionNotFound: 'Transacción financiera no encontrada.',
   Transaction_ValueMustBePositive: 'El valor de la transacción debe ser mayor que cero.',
 

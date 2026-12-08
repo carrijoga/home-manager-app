@@ -153,7 +153,10 @@ function applyMockFilter(
 
 // ── Queries ───────────────────────────────────────────────────────────────────
 
-/** Lista transações com filtro. A API retorna um array puro (sem paginação). */
+/**
+ * Lista transações com filtro, paginadas (padrão da API: página 1, 10 itens; máximo 1000).
+ * Itens do mais recente para o mais antigo; `totalCount` é o total do filtro.
+ */
 export async function listTransactions(
   filter?: FinancialTransactionFilter,
   nestId?: string
@@ -163,8 +166,13 @@ export async function listTransactions(
       String(b.transactionDate).localeCompare(String(a.transactionDate))
     );
     const page = filter?.page ?? 1;
-    const pageSize = filter?.pageSize ?? filtered.length;
-    return delay(filtered.slice((page - 1) * pageSize, page * pageSize));
+    const pageSize = filter?.pageSize ?? 10;
+    return delay({
+      items: filtered.slice((page - 1) * pageSize, page * pageSize),
+      page,
+      pageSize,
+      totalCount: filtered.length,
+    });
   }
 
   const raw = await httpClient.post<unknown>(ENDPOINTS.financial.list, filter ?? {}, { nestId });

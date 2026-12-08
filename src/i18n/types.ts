@@ -188,6 +188,8 @@ export type KnownErrorCode =
   | 'Transaction_DescriptionRequired'
   | 'Transaction_DescriptionTooLong'
   | 'Transaction_DueDateOnlyForExpense'
+  | 'Transaction_PageMustBePositive'
+  | 'Transaction_PageSizeOutOfRange'
   | 'Transaction_TransactionNotFound'
   | 'Transaction_ValueMustBePositive'
   | 'UserConfiguration_InvalidLocale'

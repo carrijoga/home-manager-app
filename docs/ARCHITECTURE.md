@@ -25,7 +25,7 @@ home-manager-app/
 ├── docs/                    # Documentação técnica e design system
 │   ├── api.json             # Contrato de referência OpenAPI da API backend
 │   ├── ARCHITECTURE.md      # Este documento de arquitetura
-│   ├── AGENT.md             # Guia de documentação para IAs
+│   ├── AGENTS.md            # Convenções da pasta docs/ para agentes de IA
 │   ├── DESIGN.md            # Rationale visual "Domestic Sanctuary" e regras de UI
 │   ├── ENVIRONMENTS.md      # Variáveis de ambiente (dev, staging, prod)
 │   ├── DEPLOY.md            # Guias de deploy (Vercel, Docker)
@@ -89,11 +89,11 @@ graph LR
     Context --> Service[Service Layer]
     Service -->|VITE_DATA_MODE=mock| MockData[src/mocks/data.ts]
     Service -->|VITE_DATA_MODE=api| HTTP[httpClient.ts]
-    HTTP --> BackendAPI[Backend .NET 9 API]
+    HTTP --> BackendAPI[Backend .NET 10 API]
 ```
 
 - **Mock Mode (`VITE_DATA_MODE=mock`)**: Retorna dados de `src/mocks/data.ts` simulando latência de rede (100ms). Permite desenvolvimento visual ágil sem backend ativo.
-- **API Mode (`VITE_DATA_MODE=api`)**: Executa requisições HTTP autenticadas via cookies contra `http://localhost:5026` (ou URL configurada).
+- **API Mode (`VITE_DATA_MODE=api`)**: Executa requisições HTTP autenticadas via cookies contra a API configurada (por padrão URLs relativas, via proxy do Vite para `https://localhost:7067`; ver `docs/ENVIRONMENTS.md`).
 - **HTTP Client unificado (`src/services/api/httpClient.ts`)**:
   - Autenticação baseada em cookie (`credentials: 'include'`).
   - Refresh automático de token no retorno de `401 Unauthorized` através de `/api/auth/refresh`.

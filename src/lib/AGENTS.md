@@ -1,0 +1,27 @@
+# src/lib/AGENTS.md
+
+Helpers de baixo nível e módulos de configuração. Complementa o `AGENTS.md` da raiz; em conflito, a raiz prevalece.
+
+## Files
+
+| File | Main exports | Purpose |
+|---|---|---|
+| `utils.ts` | `cn()` | Tailwind class merging |
+| `animations.ts` | `transitions`, `pageVariants`, `pageSlideVariants`, `cardVariants`, `listContainerVariants`, `listItemVariants`, `backdropVariants`, `modalVariants`, `toastVariants`, `accordionVariants`, `buttonVariants`, `checkboxVariants`, `postItVariants`, `taskVariants`, `carouselVariants`, `fadeVariants`, `fadeUpVariants`, `scaleVariants`, `usePrefersReducedMotion`, `getTransition`, `animatePresenceProps`, `getStaggerDelay` | Shared Framer Motion variants and helpers |
+| `avatarUtils.ts` | `toAvatarSrc` | Resolve avatar identifiers to image sources |
+| `nestIcons.tsx` | `NEST_ICON_MAP`, `CURATED_NEST_ICONS`, `getIconComponent`, Koboyo icon helpers | Nest icon mapping/rendering |
+| `notificationPreferences.ts` | `getNotificationPreferences`, `saveNotificationPreferences`, storage key / updated-event constants | Notification preferences in `localStorage` |
+| `weatherPreferences.ts` | `getWeatherPreferences`, `saveWeatherPreferences`, storage key / updated-event constants | Weather preferences in `localStorage` |
+| `categories.ts` | category helpers | Unified category tree helpers (checked by `npm run test:categories`) |
+| `taskCategories.ts` | e.g. `toCategorySummary` | Task-category mapping (checked by `npm run test:task-categories`) |
+| `composeRefs.ts` | `useComposedRefs` | Merge multiple refs |
+| `preventDoubleClick.ts` | `initGlobalClickProtection` | Global double-submit protection |
+
+Leia o arquivo para a lista exata de exports antes de usar; esta tabela é um mapa, não a fonte da verdade.
+
+## Where to add things
+
+1. Framer Motion variant → `animations.ts` (not inline objects in components).
+2. `localStorage` preference → extend the existing preference module or create a focused `*Preferences.ts` with the same get/save + event pattern. Never store secrets or tokens here.
+3. Mapping utility → the relevant `*Utils.ts` / `*Icons.tsx`.
+4. Generic UI helper → `utils.ts` or a new focused module. Domain/business helpers go to `src/utils/`.

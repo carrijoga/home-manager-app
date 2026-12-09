@@ -96,7 +96,7 @@ src/
 ├── contexts/
 │   ├── AppContext.tsx       # Estado global — acesse via useApp()
 │   ├── LoadingContext.tsx   # Gestão de telas de carregamento — useAppReady()
-│   └── ThemeContext.jsx     # Tema claro/escuro — acesse via useTheme()
+│   └── ThemeContext.tsx     # Tema claro/escuro — acesse via useTheme()
 ├── hooks/               # Custom hooks (useSignalR, useToastNotifications, etc.)
 ├── lib/                 # Utilitários (animations.ts, avatarUtils.ts, nestIcons.tsx)
 ├── mocks/               # Dados mockados fortemente tipados (data.ts)
@@ -106,7 +106,7 @@ src/
 │   └── api/             # httpClient.ts, endpoints.ts, config.ts
 ├── types/               # Interfaces TypeScript e enums do domínio (index.ts)
 ├── utils/               # Helpers de métricas (dashboardMetrics, financialUtils, formatters)
-├── App.jsx              # Roteamento principal e layouts
+├── App.tsx              # Roteamento principal e layouts
 └── main.tsx             # Entry point e inicializador do PWA
 ```
 
@@ -116,9 +116,9 @@ src/
 @/*           → src/*
 @components/* → src/components/*
 @services/*   → src/services/*
-@contexts/*   → src/contexts/*
 @types/*      → src/types/*
-@schemas/*    → src/schemas/*
+@utils/*      → src/utils/*
+@lib/*        → src/lib/*
 ```
 
 Sempre use aliases — nunca imports relativos como `../../`.
@@ -127,7 +127,7 @@ Sempre use aliases — nunca imports relativos como `../../`.
 
 ### 🔄 Roteamento
 
-React Router v7 em `src/App.jsx`. Rotas protegidas via `RequireAuth`.
+React Router v7 em `src/App.tsx`. Rotas protegidas via `RequireAuth`.
 
 - **Públicas**: `/login`, `/register`, `/auth/google/callback`, `/invite`
 - **Protegidas (Lazy Loaded)**:
@@ -183,7 +183,7 @@ Use sempre `Schema.safeParse()`, nunca `.parse()`.
 git clone https://github.com/carrijoga/home-manager-app.git
 cd home-manager-app
 npm install
-cp .env.example .env
+# opcional: crie um .env (ver docs/ENVIRONMENTS.md); sem ele o app roda em modo mock
 npm run dev
 ```
 
@@ -214,8 +214,7 @@ npm run build:production # Build final de produção
 ```env
 VITE_DATA_MODE=mock          # mock | api
 VITE_ENVIRONMENT=development # development | staging | production
-VITE_API_URL=http://localhost:5026
-VITE_SIGNALR_URL=http://localhost:5026/hubs/shopping
+VITE_API_URL=                # vazio = relativo, via proxy do Vite (VITE_PROXY_TARGET, padrão https://localhost:7067)
 ```
 
 ---

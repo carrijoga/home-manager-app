@@ -34,7 +34,7 @@ A camada de serviço do Ninho opera em arquitetura **dual-mode**, alternável se
 
 ## ⚙️ Variáveis de Ambiente
 
-As variáveis de ambiente devem ser configuradas no arquivo `.env` (baseado em `.env.example`).
+As variáveis de ambiente devem ser configuradas no arquivo `.env` (o repositório ainda não versiona um `.env.example`; use o bloco abaixo como modelo).
 
 ```env
 # Modo de Dados: 'mock' ou 'api'
@@ -43,12 +43,18 @@ VITE_DATA_MODE=mock
 # Ambiente da Aplicação: 'development', 'staging' ou 'production'
 VITE_ENVIRONMENT=development
 
-# URL Base da API Backend (obrigatório para VITE_DATA_MODE=api)
-VITE_API_URL=http://localhost:5026
+# URL Base da API Backend. Vazio (padrão) = URLs relativas, servidas pelo proxy do Vite
+# em desenvolvimento (/api e /hubs → VITE_PROXY_TARGET, padrão https://localhost:7067)
+VITE_API_URL=
 
-# URL do Hub SignalR para atualizações em tempo real (opcional)
-VITE_SIGNALR_URL=http://localhost:5026/hubs/shopping
+# Alvo do proxy de desenvolvimento (opcional)
+VITE_PROXY_TARGET=https://localhost:7067
+
+# Opcionais: VITE_APP_VERSION, VITE_GOOGLE_ENABLED, VITE_GOOGLE_CLIENT_ID,
+# VITE_GOOGLE_REDIRECT_URI, VITE_TURNSTILE_SITE_KEY (ver src/services/api/config.ts e vite.config.ts)
 ```
+
+Os hubs SignalR (`/hubs/shopping-list`, `/hubs/dashboard`, `/hubs/notifications`) são derivados de `src/services/api/endpoints.ts`; não há variável `VITE_SIGNALR_URL`.
 
 ---
 

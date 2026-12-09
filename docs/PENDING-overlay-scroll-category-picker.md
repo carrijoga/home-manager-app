@@ -75,4 +75,4 @@ O visual final do `CategoryPicker` (pai em negrito com `bg-muted/40`, filhos rec
 1. Ler este arquivo.
 2. Rodar o app (`npm run dev`) e fazer as validações 1 e 2.
 3. Resolver o item 5 antes de qualquer commit amplo.
-4. Quando tudo estiver validado, apagar este arquivo e deixar a regra da seção "Causa raiz" no `docs/CLAUDE.md` do frontend.
+4. Quando tudo estiver validado, apagar este arquivo e deixar a regra da seção "Causa raiz" no `src/components/AGENTS.md` do frontend (a regra já foi registrada lá na migração para AGENTS.md; confirmar após a validação).

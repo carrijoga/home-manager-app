@@ -2,7 +2,7 @@
 
 Design rationale for Ninho. This file records **why** the UI looks the way it does.
 Implementation rules — exact class names, which component to import — live in
-[`src/components/CLAUDE.md`](../src/components/CLAUDE.md); this file explains the
+[`src/components/AGENTS.md`](../src/components/AGENTS.md); this file explains the
 reasoning behind them so future decisions can extend the system instead of guessing.
 
 UI text is Brazilian Portuguese. Code identifiers are English.
@@ -108,4 +108,4 @@ Add to it when a design decision is made that the next person would otherwise ha
 re-derive or would plausibly get wrong. Prefer recording the reasoning and the rejected
 alternative — a rule with no stated "why" gets overridden the first time it's
 inconvenient. Concrete class names and component names belong in
-`src/components/CLAUDE.md`, so they stay next to the code they govern.
+`src/components/AGENTS.md`, so they stay next to the code they govern.

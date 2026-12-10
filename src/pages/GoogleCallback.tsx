@@ -6,6 +6,7 @@ import Logo from '@/components/common/Logo';
 import { Card } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { useApp } from '@/contexts/AppContext';
+import { getPendingInviteCode, getPendingInviteToken } from '@/lib/pendingInvite';
 import { loginWithGoogle } from '@/services/authService';
 
 export const GoogleCallback = () => {
@@ -42,14 +43,14 @@ export const GoogleCallback = () => {
         toast.success(
           (response as { message?: string }).message || 'Login com Google realizado com sucesso!'
         );
-        const pendingInviteCode = sessionStorage.getItem('pending_invite_code');
+        const pendingInviteCode = getPendingInviteCode();
         if (pendingInviteCode) {
           navigate(`/invite?code=${encodeURIComponent(pendingInviteCode)}`, { replace: true });
           return;
         }
-        const pendingInviteToken = sessionStorage.getItem('pending_invite_token');
-        if (pendingInviteToken) {
-          navigate(`/invite?token=${encodeURIComponent(pendingInviteToken)}`, { replace: true });
+        if (getPendingInviteToken()) {
+          // /invite reads the token from sessionStorage; it never goes back into the URL.
+          navigate('/invite', { replace: true });
           return;
         }
         navigate('/dashboard', { replace: true });

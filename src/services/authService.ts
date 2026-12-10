@@ -1,3 +1,4 @@
+import { clearPendingInvite } from '@/lib/pendingInvite';
 import { mockNotifications } from '@/mocks/data';
 import type {
   AuthTokenResponse,
@@ -197,6 +198,9 @@ export async function loginWithGoogle(code: string): Promise<AuthTokenResponse> 
 }
 
 export async function logout(): Promise<void> {
+  // A pending invite belongs to whoever opened the link in this tab: never hand it to the next account.
+  // (InviteAccept's "switch account" re-stores it on purpose after logging out.)
+  clearPendingInvite();
   if (DATA_MODE === 'mock') {
     tokenStorage.clearTokens();
     return;

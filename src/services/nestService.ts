@@ -1,3 +1,4 @@
+import { InviteStatus } from '@/schemas/enums';
 import type {
   CreateNestRequest,
   NestConfigurationResponse,
@@ -7,12 +8,16 @@ import type {
   UpdateNestConfigurationRequest,
   UpdateNestRequest,
 } from '@/schemas/nest';
-import { NestConfigurationResponseSchema } from '@/schemas/nest';
+import {
+  AcceptNestInviteRequestSchema,
+  NestConfigurationResponseSchema,
+  NestInviteSchema,
+} from '@/schemas/nest';
 import type { AppUserNest } from '@/types';
 
 import { DATA_MODE } from './api/config';
 import { ENDPOINTS } from './api/endpoints';
-import { httpClient } from './api/httpClient';
+import { ApiError, httpClient } from './api/httpClient';
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -26,24 +31,67 @@ const MOCK_NEST_CODES: Record<string, string> = {
   'nest-mock-0002': 'TRAB456',
 };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Mirrors the API: an invite is valid for 7 days after it is issued or resent. */
+const INVITE_VALIDITY_MS = 7 * DAY_MS;
+
+const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS).toISOString();
+const inviteExpiry = (issuedAtIso: string) =>
+  new Date(new Date(issuedAtIso).getTime() + INVITE_VALIDITY_MS).toISOString();
+
+// Stored state of the mock invites; `getNestInvites` returns the effective status, like the API.
 const MOCK_INVITES: NestInvite[] = [
   {
     nestInviteId: 'invite-mock-0001',
     nestId: 'nest-mock-0001',
     email: 'ana@example.com',
     role: 3,
-    status: 1,
-    createdAtUtc: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+    status: InviteStatus.Pending,
+    createdAtUtc: daysAgo(2),
+    expiresAtUtc: inviteExpiry(daysAgo(2)),
   },
   {
     nestInviteId: 'invite-mock-0002',
     nestId: 'nest-mock-0001',
     email: 'pedro@example.com',
     role: 3,
-    status: 2,
-    createdAtUtc: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString(),
+    status: InviteStatus.Accepted,
+    createdAtUtc: daysAgo(5),
+    expiresAtUtc: inviteExpiry(daysAgo(5)),
+  },
+  {
+    nestInviteId: 'invite-mock-0003',
+    nestId: 'nest-mock-0001',
+    email: 'lucas@example.com',
+    role: 3,
+    status: InviteStatus.Pending,
+    createdAtUtc: daysAgo(10),
+    expiresAtUtc: inviteExpiry(daysAgo(10)),
   },
 ];
+
+const MOCK_ACCEPT_ERROR_TOKENS: Record<string, string> = {
+  // Handy in mock mode to see each error state of the invite page.
+  'mock-invalid': 'NestInvite_NotFoundInvite',
+  'mock-mismatch': 'NestInvite_RecipientMismatch',
+  'mock-member': 'Nest_UserAlreadyMember',
+};
+
+function isInvitePendingAndValid(invite: NestInvite, now = Date.now()): boolean {
+  return invite.status === InviteStatus.Pending && new Date(invite.expiresAtUtc).getTime() > now;
+}
+
+function effectiveInvite(invite: NestInvite, now = Date.now()): NestInvite {
+  if (invite.status === InviteStatus.Pending && !isInvitePendingAndValid(invite, now)) {
+    return { ...invite, status: InviteStatus.Expired };
+  }
+  return { ...invite };
+}
+
+/** Local error with the same shape the API produces (resolved to text by the code). */
+function inviteError(code: string): ApiError {
+  return new ApiError(code, 400, code);
+}
 
 const MOCK_MEMBERS: NestMember[] = [
   { userId: 'user-mock-0001', name: 'João (Você)', nestId: 'nest-mock-0001', role: 1, avatarSlug: 'face-beaming' },
@@ -104,6 +152,11 @@ function normalizeNestMember(rawItem: unknown, fallbackNestId: string): NestMemb
 }
 
 function normalizeNestInvite(rawItem: unknown, fallbackNestId: string): NestInvite {
+  const parsed = NestInviteSchema.safeParse(rawItem);
+  if (parsed.success) return parsed.data;
+  if (import.meta.env.DEV) {
+    console.warn('[nestService] convite fora do schema:', parsed.error.flatten());
+  }
   const item = (rawItem && typeof rawItem === 'object' ? rawItem : {}) as Record<string, unknown>;
   return {
     nestInviteId: String(item.nestInviteId || item.id || item.inviteId || crypto.randomUUID()),
@@ -112,6 +165,7 @@ function normalizeNestInvite(rawItem: unknown, fallbackNestId: string): NestInvi
     role: typeof item.role === 'number' ? item.role : 3,
     status: typeof item.status === 'number' ? item.status : 1,
     createdAtUtc: String(item.createdAtUtc || item.createdAt || new Date().toISOString()),
+    expiresAtUtc: typeof item.expiresAtUtc === 'string' ? item.expiresAtUtc : '',
   };
 }
 
@@ -288,53 +342,101 @@ export function mergeMembersPresence(
 
 // ── Invites ───────────────────────────────────────────────────────────────────
 
+/**
+ * Invites of the nest, with the effective status computed by the API (Pending past its expiry ⇒ Expired,
+ * Cancelled = revoked). Owner/Admin only: callers must not call this for a Member (the API refuses it).
+ */
 export async function getNestInvites(nestId: string): Promise<NestInvite[]> {
   if (DATA_MODE === 'mock') {
     await delay(100);
-    return MOCK_INVITES.filter((i) => i.nestId === nestId);
+    const now = Date.now();
+    return MOCK_INVITES.filter((i) => i.nestId === nestId).map((i) => effectiveInvite(i, now));
   }
   try {
     const raw = await httpClient.get<unknown>(ENDPOINTS.nests.invites, nestId);
     const list = extractArray(raw);
     return list.map((item) => normalizeNestInvite(item, nestId));
   } catch (error) {
-    if (import.meta.env.DEV) {
-      console.warn(`[nestService] getNestInvites erro para ${nestId}:`, error);
-    }
-    return [];
+    // The API answers an empty list with 400 NestInvite_NotFoundNest.
+    if (error instanceof ApiError && error.code === 'NestInvite_NotFoundNest') return [];
+    throw error;
   }
 }
 
 export async function inviteMember(email: string, nestId: string): Promise<void> {
   if (DATA_MODE === 'mock') {
     await delay(100);
+    const normalized = email.trim().toLowerCase();
+    const now = Date.now();
+    const existing = MOCK_INVITES.filter(
+      (i) => i.nestId === nestId && i.email.toLowerCase() === normalized
+    );
+    if (existing.some((i) => isInvitePendingAndValid(i, now))) {
+      throw inviteError('Nest_AlreadyInvited');
+    }
+    existing.forEach((i) => {
+      if (i.status === InviteStatus.Pending) i.status = InviteStatus.Expired;
+    });
+    const createdAtUtc = new Date(now).toISOString();
     MOCK_INVITES.push({
       nestInviteId: crypto.randomUUID(),
       nestId,
-      email,
+      email: normalized,
       role: 3,
-      status: 1,
-      createdAtUtc: new Date().toISOString(),
+      status: InviteStatus.Pending,
+      createdAtUtc,
+      expiresAtUtc: inviteExpiry(createdAtUtc),
     });
+    // Mock of the API's "saved but e-mail failed" outcome (NestInvite_EmailNotSent).
+    if (normalized.startsWith('mail-fail@')) throw inviteError('NestInvite_EmailNotSent');
     return;
   }
   await httpClient.post<void>(ENDPOINTS.nests.invite(email), undefined, { nestId });
 }
 
+/** Reissues a Pending invite (expired ones included): new token, old link stops working, validity renewed. */
 export async function resendInvite(inviteId: string, nestId: string): Promise<void> {
   if (DATA_MODE === 'mock') {
     await delay(100);
+    const invite = MOCK_INVITES.find((i) => i.nestInviteId === inviteId && i.nestId === nestId);
+    if (!invite) throw inviteError('NestInvite_NotFoundInvite');
+    if (invite.status !== InviteStatus.Pending) throw inviteError('NestInvite_NotPending');
+    invite.expiresAtUtc = inviteExpiry(new Date().toISOString());
     return;
   }
   await httpClient.post<void>(ENDPOINTS.nests.resendInvite(inviteId), undefined, { nestId });
 }
 
-export async function acceptInvite(tokenHash: string): Promise<void> {
+/** Revokes a Pending invite (status becomes Cancelled); the same e-mail can be invited again afterwards. */
+export async function revokeInvite(inviteId: string, nestId: string): Promise<void> {
   if (DATA_MODE === 'mock') {
     await delay(100);
+    const invite = MOCK_INVITES.find((i) => i.nestInviteId === inviteId && i.nestId === nestId);
+    if (!invite) throw inviteError('NestInvite_NotFoundInvite');
+    if (invite.status !== InviteStatus.Pending) throw inviteError('NestInvite_NotPending');
+    invite.status = InviteStatus.Cancelled;
     return;
   }
-  await httpClient.post<void>(ENDPOINTS.nests.acceptInvite(tokenHash));
+  await httpClient.post<void>(ENDPOINTS.nests.revokeInvite(inviteId), undefined, { nestId });
+}
+
+/**
+ * Accepts an e-mail invite. The raw token from the link goes in the JSON body of
+ * `POST /api/nests/invites/accept`, never in the URL. Errors are `ApiError` with the API code
+ * (NestInvite_NotFoundInvite, NestInvite_RecipientMismatch, Nest_UserAlreadyMember, 429…).
+ */
+export async function acceptInvite(token: string): Promise<void> {
+  const parsed = AcceptNestInviteRequestSchema.safeParse({ token: token.trim() });
+  if (!parsed.success) {
+    throw inviteError('NestInvite_NotFoundInvite');
+  }
+  if (DATA_MODE === 'mock') {
+    await delay(100);
+    const code = MOCK_ACCEPT_ERROR_TOKENS[parsed.data.token];
+    if (code) throw inviteError(code);
+    return;
+  }
+  await httpClient.post<void>(ENDPOINTS.nests.acceptInvite, parsed.data);
 }
 
 export async function getNestCode(nestId: string): Promise<string> {

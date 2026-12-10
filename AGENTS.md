@@ -260,6 +260,7 @@ npm run test:categories
 npm run test:shopping
 npm run test:task-parts
 npm run test:task-categories
+npm run test:nest-invites
 ```
 
 Multi-environment: `dev:staging`, `build:staging`, `dev:production`, `build:production` (ver `docs/ENVIRONMENTS.md`).

@@ -45,7 +45,8 @@ export const NestRole = {
   Member: 3,
 } as const;
 
-// Status de convite de Nest: 1 = Pending, 2 = Accepted, 3 = Cancelled, 4 = Expired, 5 = Rejected
+// Status de convite de Nest: 1 = Pending, 2 = Accepted, 3 = Cancelled (= revogado), 4 = Expired, 5 = Rejected.
+// A API devolve o status efetivo: um Pending vencido (expiresAtUtc <= agora) chega como Expired.
 export const InviteStatusSchema = z.number().int();
 export type InviteStatus = z.infer<typeof InviteStatusSchema>;
 export const InviteStatus = {

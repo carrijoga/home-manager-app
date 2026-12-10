@@ -50,8 +50,9 @@ export const ENDPOINTS = {
     invites: '/api/nests/invites',
     invite: (email: string) => `/api/nests/invite/${encodeURIComponent(email)}`,
     resendInvite: (inviteId: string) => `/api/nests/resend-invite/${inviteId}`,
-    acceptInvite: (tokenHash: string) =>
-      `/api/nests/accept-invite/${encodeURIComponent(tokenHash)}`,
+    revokeInvite: (inviteId: string) => `/api/nests/invites/${encodeURIComponent(inviteId)}/revoke`,
+    // Token goes in the JSON body (never in the URL); the old /accept-invite/{token} route is deprecated.
+    acceptInvite: '/api/nests/invites/accept',
     getCode: '/api/nests/code',
     regenerateCode: '/api/nests/regenerate-code',
     joinByCode: (code: string) => `/api/nests/join/${encodeURIComponent(code)}`,

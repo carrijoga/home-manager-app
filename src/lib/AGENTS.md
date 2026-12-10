@@ -16,6 +16,7 @@ Helpers de baixo nível e módulos de configuração. Complementa o `AGENTS.md` 
 | `taskCategories.ts` | e.g. `toCategorySummary` | Task-category mapping (checked by `npm run test:task-categories`) |
 | `composeRefs.ts` | `useComposedRefs` | Merge multiple refs |
 | `preventDoubleClick.ts` | `initGlobalClickProtection` | Global double-submit protection |
+| `pendingInvite.ts` | `get/set/clearPendingInviteToken`, `get/set/clearPendingInviteCode`, `withoutParams`, `classifyInviteError` | Pending nest invite across the auth pages (`sessionStorage`, never in a URL) and code-based classification of accept/join errors (checked by `npm run test:nest-invites`) |
 
 Leia o arquivo para a lista exata de exports antes de usar; esta tabela é um mapa, não a fonte da verdade.
 

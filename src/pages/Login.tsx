@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import Logo from '@/components/common/Logo';
@@ -30,6 +30,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { useApp } from '@/contexts/AppContext';
+import { getPendingInviteCode, getPendingInviteToken, setPendingInviteToken, withoutParams } from '@/lib/pendingInvite';
 import type { LoginRequest } from '@/schemas/auth';
 import { LoginRequestSchema, RequestPasswordRecoverySchema } from '@/schemas/auth';
 import { DATA_MODE } from '@/services/api/config';
@@ -70,6 +71,7 @@ const SLIDES: Slide[] = [
 
 function Login() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { loadUserProfile } = useApp();
 
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
@@ -89,6 +91,18 @@ function Login() {
   const [recoverySuccess, setRecoverySuccess] = useState(false);
   const recoveryTurnstileRef = useRef<TurnstileWidgetRef>(null);
   const [recoveryTurnstileToken, setRecoveryTurnstileToken] = useState<string>('');
+
+  // Legacy links may carry the invite token as `?inviteToken=`: keep it in sessionStorage only and
+  // drop it from the address bar.
+  useEffect(() => {
+    const legacyToken = new URLSearchParams(location.search).get('inviteToken');
+    if (!legacyToken) return;
+    setPendingInviteToken(legacyToken);
+    navigate(
+      { pathname: location.pathname, search: withoutParams(location.search, ['inviteToken']) },
+      { replace: true }
+    );
+  }, [location.pathname, location.search, navigate]);
 
   // Auto-rotate showcase slides every 7 seconds
   useEffect(() => {
@@ -123,12 +137,9 @@ function Login() {
       await loadUserProfile();
       toast.success('Bem-vindo ao seu Ninho!');
 
-      const searchInviteToken = new URLSearchParams(window.location.search).get('inviteToken');
       const searchInviteCode = new URLSearchParams(window.location.search).get('inviteCode');
-      const pendingInviteToken =
-        searchInviteToken || sessionStorage.getItem('pending_invite_token');
-      const pendingInviteCode =
-        searchInviteCode || sessionStorage.getItem('pending_invite_code');
+      const pendingInviteToken = getPendingInviteToken();
+      const pendingInviteCode = searchInviteCode || getPendingInviteCode();
 
       if (pendingInviteCode) {
         navigate(`/invite?code=${encodeURIComponent(pendingInviteCode)}`, { replace: true });
@@ -136,7 +147,8 @@ function Login() {
       }
 
       if (pendingInviteToken) {
-        navigate(`/invite?token=${encodeURIComponent(pendingInviteToken)}`, { replace: true });
+        // /invite reads the token from sessionStorage; it never goes back into the URL.
+        navigate('/invite', { replace: true });
         return;
       }
 

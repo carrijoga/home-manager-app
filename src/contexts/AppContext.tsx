@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import { clearCategoryCache } from '@/hooks/useCategories';
 import { useNotificationRealtime } from '@/hooks/useNotificationRealtime';
 import { apiLocaleToLanguage, setCurrentLanguage } from '@/i18n';
+import { clearPendingInvite } from '@/lib/pendingInvite';
 import { DATA_MODE } from '@/services/api/config';
 import * as authService from '@/services/authService';
 import * as nestService from '@/services/nestService';
@@ -197,6 +198,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     setActiveNestId(null);
     clearCategoryCache();
+    // Logout paths: a pending invite token/code must not survive into the next account in this tab.
+    clearPendingInvite();
   };
 
   const refreshNests = async (): Promise<AppUserNest[]> => {
@@ -289,6 +292,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // ========== SESSION EXPIRY LISTENER ==========
   useEffect(() => {
     const handleSessionExpired = () => {
+      clearPendingInvite();
       authService.logout();
       setUser(null);
       setActiveNestId(null);

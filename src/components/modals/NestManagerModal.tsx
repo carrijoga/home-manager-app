@@ -54,6 +54,7 @@ import { resolveUserAvatar } from '@/constants/koboyoAvatars';
 import { useApp } from '@/contexts/AppContext';
 import { useNestPresence } from '@/hooks/useNestPresence';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
+import { useTranslation } from '@/hooks/useTranslation';
 import { getCurrentLanguage } from '@/i18n/language';
 import { cardVariants, pageVariants, transitions } from '@/lib/animations';
 import { CURATED_NEST_ICONS, getIconComponent, KOBOYO_NEST_ICONS } from '@/lib/nestIcons';
@@ -61,8 +62,10 @@ import { cn } from '@/lib/utils';
 import { InviteStatus, NestRole } from '@/schemas/enums';
 import type { NestInvite, NestMember } from '@/schemas/nest';
 import { CreateNestRequestSchema, type UpdateNestRequest } from '@/schemas/nest';
+import { ApiError } from '@/services/api/httpClient';
 import * as nestService from '@/services/nestService';
 import type { AppUserNest } from '@/types';
+import { resolveErrorMessage } from '@/utils/errorUtils';
 
 import { NestConfigurationPanel } from './NestConfigurationPanel';
 
@@ -73,23 +76,26 @@ type EditSection = 'info' | 'members' | 'permissions';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function inviteStatusLabel(status: number): string {
-  if (status === InviteStatus.Pending) return 'Pendente';
-  if (status === InviteStatus.Accepted) return 'Aceito';
-  if (status === InviteStatus.Cancelled) return 'Cancelado';
-  if (status === InviteStatus.Expired) return 'Expirado';
-  if (status === InviteStatus.Rejected) return 'Rejeitado';
-  return 'Desconhecido';
+type Translate = ReturnType<typeof useTranslation>['t'];
+
+function inviteStatusLabel(status: number, t: Translate): string {
+  if (status === InviteStatus.Pending) return t('nestInvites.statusPending');
+  if (status === InviteStatus.Accepted) return t('nestInvites.statusAccepted');
+  if (status === InviteStatus.Cancelled) return t('nestInvites.statusCancelled');
+  if (status === InviteStatus.Expired) return t('nestInvites.statusExpired');
+  if (status === InviteStatus.Rejected) return t('nestInvites.statusRejected');
+  return t('nestInvites.statusUnknown');
 }
 
-function renderInviteStatusBadge(status: number) {
+function renderInviteStatusBadge(status: number, t: Translate) {
+  const label = inviteStatusLabel(status, t);
   if (status === InviteStatus.Accepted) {
     return (
       <Badge
         variant="outline"
         className="h-5 border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-semibold"
       >
-        Aceito
+        {label}
       </Badge>
     );
   }
@@ -99,7 +105,7 @@ function renderInviteStatusBadge(status: number) {
         variant="outline"
         className="h-5 border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px] font-semibold"
       >
-        Pendente
+        {label}
       </Badge>
     );
   }
@@ -109,15 +115,24 @@ function renderInviteStatusBadge(status: number) {
         variant="outline"
         className="h-5 border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[10px] font-semibold"
       >
-        {inviteStatusLabel(status)}
+        {label}
       </Badge>
     );
   }
   return (
     <Badge variant="outline" className="h-5 text-[10px] font-medium text-muted-foreground">
-      {inviteStatusLabel(status)}
+      {label}
     </Badge>
   );
+}
+
+/** The API saved the invite but could not send its e-mail (NestInvite_EmailNotSent): it can be resent. */
+function isEmailNotSent(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'NestInvite_EmailNotSent';
+}
+
+function isValidDate(iso: string | null | undefined): iso is string {
+  return !!iso && !Number.isNaN(new Date(iso).getTime());
 }
 
 function formatDate(iso: string): string {
@@ -578,7 +593,7 @@ function JoinByCodeForm({ onSuccess, onCancel }: { onSuccess: () => void; onCanc
       toast.success('Você entrou no ninho com sucesso!');
       onSuccess();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Erro ao entrar no ninho por código.');
+      toast.error(resolveErrorMessage(err, 'Erro ao entrar no ninho por código.'));
     } finally {
       setIsSubmitting(false);
     }
@@ -647,7 +662,10 @@ function InfoPanel({
   onSetDefault: (nestId: string) => void;
 }) {
   const { updateNest } = useApp();
+  const { t } = useTranslation();
   const isOwner = nest.role === NestRole.Owner;
+  // Owner/Admin edit name, description and icon; deleting stays Owner-only (API role matrix).
+  const canEdit = isOwner || nest.role === NestRole.Admin;
   const [iconValue, setIconValue] = React.useState(nest.icon ?? 'Home');
   const [isSaving, setIsSaving] = React.useState(false);
 
@@ -664,13 +682,14 @@ function InfoPanel({
   const PreviewIcon = getIconComponent(iconValue);
 
   const onSubmit = async (data: Omit<UpdateNestRequest, 'nestId'>) => {
+    if (!canEdit) return;
     setIsSaving(true);
     try {
       await updateNest(nest.nestId, { ...data, icon: iconValue });
       toast.success('Ninho atualizado com sucesso!');
       onBack();
-    } catch {
-      toast.error('Erro ao atualizar ninho.');
+    } catch (e) {
+      toast.error(resolveErrorMessage(e, 'Erro ao atualizar ninho.'));
     } finally {
       setIsSaving(false);
     }
@@ -717,13 +736,13 @@ function InfoPanel({
         <div className="flex items-center justify-between">
           <Label htmlFor="edit-name" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1">
             Nome do Ninho
-            {!isOwner && (
+            {!canEdit && (
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <HelpCircle className="size-3.5 text-muted-foreground" />
                   </TooltipTrigger>
-                  <TooltipContent>Somente o proprietário (Owner) pode alterar o nome.</TooltipContent>
+                  <TooltipContent>{t('nestInvites.editRestricted')}</TooltipContent>
                 </Tooltip>
               </TooltipProvider>
             )}
@@ -732,10 +751,10 @@ function InfoPanel({
         <Input
           id="edit-name"
           {...register('name')}
-          disabled={!isOwner}
+          disabled={!canEdit}
           className={cn(
             'h-10 rounded-xl bg-muted/30 border-border/40 hover:border-border/80 focus-visible:ring-1 focus-visible:ring-primary/50 transition-colors',
-            !isOwner && 'opacity-60 cursor-not-allowed bg-muted/60'
+            !canEdit && 'opacity-60 cursor-not-allowed bg-muted/60'
           )}
         />
         {errors.name && <p className="text-xs font-medium text-destructive">{errors.name.message}</p>}
@@ -749,13 +768,14 @@ function InfoPanel({
         <Textarea
           id="edit-desc"
           rows={2}
+          disabled={!canEdit}
           className="rounded-xl bg-muted/30 border-border/40 hover:border-border/80 focus-visible:ring-1 focus-visible:ring-primary/50 transition-colors resize-none"
           {...register('description')}
         />
       </div>
 
       {/* Icon Picker */}
-      <IconPicker value={iconValue} onChange={setIconValue} />
+      {canEdit && <IconPicker value={iconValue} onChange={setIconValue} />}
 
       {/* Actions */}
       <div className="flex items-center justify-between pt-3">
@@ -777,9 +797,11 @@ function InfoPanel({
           <Button type="button" variant="outline" size="sm" className="rounded-xl h-9 px-3.5" onClick={onBack}>
             Voltar
           </Button>
-          <Button type="submit" size="sm" className="rounded-xl h-9 px-4 shadow-xs" disabled={isSaving}>
-            {isSaving ? 'Salvando...' : 'Salvar alterações'}
-          </Button>
+          {canEdit && (
+            <Button type="submit" size="sm" className="rounded-xl h-9 px-4 shadow-xs" disabled={isSaving}>
+              {isSaving ? 'Salvando...' : 'Salvar alterações'}
+            </Button>
+          )}
         </div>
       </div>
     </form>
@@ -790,6 +812,7 @@ function InfoPanel({
 
 function MembersPanel({ nest }: { nest: AppUserNest }) {
   const { user } = useApp();
+  const { t } = useTranslation();
   const [members, setMembers] = React.useState<NestMember[]>([]);
   const [invites, setInvites] = React.useState<NestInvite[]>([]);
   const [loadingData, setLoadingData] = React.useState(true);
@@ -797,6 +820,9 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
   const [inviting, setInviting] = React.useState(false);
   const [removingMember, setRemovingMember] = React.useState<string | null>(null);
   const [memberToRemove, setMemberToRemove] = React.useState<NestMember | null>(null);
+  const [inviteToRevoke, setInviteToRevoke] = React.useState<NestInvite | null>(null);
+  const [revokingInvite, setRevokingInvite] = React.useState(false);
+  const [busyInviteId, setBusyInviteId] = React.useState<string | null>(null);
 
   const [nestCode, setNestCode] = React.useState<string | null>(null);
   const [loadingCode, setLoadingCode] = React.useState(false);
@@ -804,19 +830,32 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
 
   const isOwner = nest.role === NestRole.Owner;
   const isAdmin = nest.role === NestRole.Admin;
-  const canInvite = isOwner || isAdmin;
+  // Role matrix (API): Owner/Admin see the nest code and manage invites; a Member must not even
+  // request them (GET /api/nests/code and GET /api/nests/invites are refused for a Member).
+  const canManage = isOwner || isAdmin;
+  const canInvite = canManage;
 
   const fetchNestCode = React.useCallback(async () => {
+    if (!canManage) return;
     setLoadingCode(true);
     try {
       const code = await nestService.getNestCode(nest.nestId);
       setNestCode(code);
-    } catch {
-      toast.error('Erro ao carregar código do ninho.');
+    } catch (e) {
+      toast.error(resolveErrorMessage(e, 'Erro ao carregar código do ninho.'));
     } finally {
       setLoadingCode(false);
     }
-  }, [nest.nestId]);
+  }, [nest.nestId, canManage]);
+
+  const reloadInvites = React.useCallback(async () => {
+    if (!canManage) return;
+    try {
+      setInvites(await nestService.getNestInvites(nest.nestId));
+    } catch {
+      // Keeps the current list; the action that triggered the reload already reported its result.
+    }
+  }, [nest.nestId, canManage]);
 
   const handleRegenerateCode = async () => {
     setRegeneratingCode(true);
@@ -825,7 +864,7 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
       setNestCode(newCode);
       toast.success('Novo código gerado com sucesso!');
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Erro ao regenerar código.');
+      toast.error(resolveErrorMessage(e, 'Erro ao regenerar código.'));
     } finally {
       setRegeneratingCode(false);
     }
@@ -837,8 +876,9 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
   });
 
   React.useEffect(() => {
-    fetchNestCode();
-  }, [fetchNestCode]);
+    if (canManage) fetchNestCode();
+    else setNestCode(null);
+  }, [fetchNestCode, canManage]);
 
   React.useEffect(() => {
     let mounted = true;
@@ -847,7 +887,9 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
     setInvites([]);
     Promise.all([
       nestService.getNestMembers(nest.nestId),
-      nestService.getNestInvites(nest.nestId).catch(() => []),
+      canManage
+        ? nestService.getNestInvites(nest.nestId).catch((): NestInvite[] => [])
+        : Promise.resolve<NestInvite[]>([]),
     ])
       .then(([m, i]) => {
         if (!mounted) return;
@@ -907,7 +949,7 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
     return () => {
       mounted = false;
     };
-  }, [nest.nestId, nest.role, user]);
+  }, [nest.nestId, nest.role, user, canManage]);
 
   const handleInvite = async () => {
     const email = inviteEmail.trim();
@@ -918,32 +960,57 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
     setInviting(true);
     try {
       await nestService.inviteMember(email, nest.nestId);
-      setInvites((prev) => [
-        ...prev,
-        {
-          nestInviteId: crypto.randomUUID(),
-          nestId: nest.nestId,
-          email,
-          role: NestRole.Member,
-          status: InviteStatus.Pending,
-          createdAtUtc: new Date().toISOString(),
-        },
-      ]);
       setInviteEmail('');
       toast.success(`Convite enviado para ${email}`);
+      // Reload so the list shows the real invite id, status and expiry from the API.
+      await reloadInvites();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Erro ao enviar convite.');
+      if (isEmailNotSent(e)) {
+        // The invite was saved; only the e-mail failed. It shows up as Pending, with Resend.
+        setInviteEmail('');
+        toast.warning(resolveErrorMessage(e));
+        await reloadInvites();
+      } else {
+        // Includes NestInvite_InvalidEmail and Nest_AlreadyInvited, translated by code.
+        toast.error(resolveErrorMessage(e, 'Erro ao enviar convite.'));
+      }
     } finally {
       setInviting(false);
     }
   };
 
   const handleResend = async (invite: NestInvite) => {
+    setBusyInviteId(invite.nestInviteId);
     try {
       await nestService.resendInvite(invite.nestInviteId, nest.nestId);
-      toast.success(`Convite reenviado para ${invite.email}`);
+      toast.success(t('nestInvites.resent', { email: invite.email }));
+      await reloadInvites();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Erro ao reenviar convite.');
+      if (isEmailNotSent(e)) {
+        // The invite was reissued (new token and validity) but the e-mail failed: it can be resent again.
+        toast.warning(resolveErrorMessage(e));
+        await reloadInvites();
+      } else {
+        toast.error(resolveErrorMessage(e, t('nestInvites.resendError')));
+      }
+    } finally {
+      setBusyInviteId(null);
+    }
+  };
+
+  const handleRevoke = async () => {
+    if (!inviteToRevoke) return;
+    const invite = inviteToRevoke;
+    setRevokingInvite(true);
+    try {
+      await nestService.revokeInvite(invite.nestInviteId, nest.nestId);
+      toast.success(t('nestInvites.revoked', { email: invite.email }));
+      await reloadInvites();
+    } catch (e) {
+      toast.error(resolveErrorMessage(e, t('nestInvites.revokeError')));
+    } finally {
+      setRevokingInvite(false);
+      setInviteToRevoke(null);
     }
   };
 
@@ -955,15 +1022,22 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
       setMembers((prev) => prev.filter((m) => m.userId !== memberToRemove.userId));
       toast.success(`${memberToRemove.name} removido do ninho.`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Erro ao remover membro.');
+      toast.error(resolveErrorMessage(e, 'Erro ao remover membro.'));
     } finally {
       setRemovingMember(null);
       setMemberToRemove(null);
     }
   };
 
+  // `status` is the effective status from the API (an expired pending invite reads as Expired).
   const pendingInvites = invites.filter((i) => i.status === InviteStatus.Pending);
   const pastInvites = invites.filter((i) => i.status !== InviteStatus.Pending);
+  const pendingEmails = new Set(pendingInvites.map((i) => i.email.toLowerCase()));
+  // The API resends any stored-Pending invite, expired ones included. An Expired row can also be one
+  // superseded by a newer invite (stored Expired, resend refused), so offer resend only when no other
+  // invite for that e-mail is pending; the API's NestInvite_NotPending covers the remaining case.
+  const canResendExpired = (invite: NestInvite) =>
+    invite.status === InviteStatus.Expired && !pendingEmails.has(invite.email.toLowerCase());
 
   return (
     <>
@@ -1060,7 +1134,9 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
           )}
         </div>
 
-        {/* Nest Shareable Code Card */}
+        {/* Nest Shareable Code Card (Owner/Admin only) */}
+        {canManage && (
+        <>
         <Separator className="bg-border/60" />
         <div className="rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/10 via-primary/5 to-transparent p-5 space-y-4 shadow-2xs">
           <div className="flex items-center justify-between gap-2">
@@ -1142,6 +1218,8 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
             </div>
           </div>
         </div>
+        </>
+        )}
 
         {/* Invite section */}
         {canInvite && (
@@ -1191,7 +1269,7 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
               {pendingInvites.length > 0 && (
                 <div className="space-y-2 pt-1">
                   <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Convites Pendentes ({pendingInvites.length})
+                    {t('nestInvites.pendingTitle', { count: pendingInvites.length })}
                   </p>
                   <div className="grid gap-1.5">
                     {pendingInvites.map((invite) => (
@@ -1201,20 +1279,42 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <Clock className="size-3.5 shrink-0 text-amber-500" />
-                          <span className="truncate text-foreground font-medium">{invite.email}</span>
+                          <div className="min-w-0">
+                            <span className="block truncate text-foreground font-medium">{invite.email}</span>
+                            {isValidDate(invite.expiresAtUtc) && (
+                              <span className="block text-[10px] text-muted-foreground">
+                                {t('nestInvites.expiresOn', { date: formatDate(invite.expiresAtUtc) })}
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
-                          {renderInviteStatusBadge(invite.status)}
+                          {renderInviteStatusBadge(invite.status, t)}
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon"
                             className="size-6 text-muted-foreground hover:text-foreground"
+                            disabled={busyInviteId === invite.nestInviteId}
                             onClick={() => handleResend(invite)}
-                            title="Reenviar convite"
-                            aria-label="Reenviar convite"
+                            title={t('nestInvites.resend')}
+                            aria-label={t('nestInvites.resendAria', { email: invite.email })}
                           >
-                            <RefreshCw className="size-3" />
+                            <RefreshCw
+                              className={cn('size-3', busyInviteId === invite.nestInviteId && 'animate-spin')}
+                            />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-6 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                            disabled={busyInviteId === invite.nestInviteId || revokingInvite}
+                            onClick={() => setInviteToRevoke(invite)}
+                            title={t('nestInvites.revoke')}
+                            aria-label={t('nestInvites.revokeAria', { email: invite.email })}
+                          >
+                            <X className="size-3" />
                           </Button>
                         </div>
                       </div>
@@ -1226,7 +1326,7 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
               {pastInvites.length > 0 && (
                 <div className="space-y-2 pt-1">
                   <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Histórico de Convites
+                    {t('nestInvites.historyTitle')}
                   </p>
                   <div className="grid gap-1.5">
                     {pastInvites.map((invite) => (
@@ -1239,10 +1339,30 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
                           <span className="truncate">{invite.email}</span>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          {renderInviteStatusBadge(invite.status)}
+                          {renderInviteStatusBadge(invite.status, t)}
                           <span className="text-[10px] opacity-75">
-                            {formatDate(invite.createdAtUtc)}
+                            {invite.status === InviteStatus.Expired && isValidDate(invite.expiresAtUtc)
+                              ? t('nestInvites.expiredOn', { date: formatDate(invite.expiresAtUtc) })
+                              : isValidDate(invite.createdAtUtc)
+                                ? t('nestInvites.sentOn', { date: formatDate(invite.createdAtUtc) })
+                                : null}
                           </span>
+                          {canResendExpired(invite) && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-6 text-muted-foreground hover:text-foreground"
+                              disabled={busyInviteId === invite.nestInviteId}
+                              onClick={() => handleResend(invite)}
+                              title={t('nestInvites.resend')}
+                              aria-label={t('nestInvites.resendAria', { email: invite.email })}
+                            >
+                              <RefreshCw
+                                className={cn('size-3', busyInviteId === invite.nestInviteId && 'animate-spin')}
+                              />
+                            </Button>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -1279,6 +1399,35 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <AlertDialog
+        open={!!inviteToRevoke}
+        onOpenChange={(v) => {
+          if (!v && !revokingInvite) setInviteToRevoke(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('nestInvites.revokeTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('nestInvites.revokeDescription', { email: inviteToRevoke?.email ?? '' })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={revokingInvite}>{t('nestInvites.cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                void handleRevoke();
+              }}
+              disabled={revokingInvite}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {revokingInvite ? t('nestInvites.revoking') : t('nestInvites.revokeConfirm')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }
@@ -1287,21 +1436,25 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
 
 function LeaveNestDialog({
   nest,
-  memberCount,
+  otherOwnerCount,
   isOnlyNest,
   onConfirm,
   onClose,
 }: {
   nest: AppUserNest;
-  memberCount: number;
+  /** Owners of the nest other than the current user; `undefined` while still loading. */
+  otherOwnerCount: number | undefined;
   isOnlyNest: boolean;
   onConfirm: () => Promise<void>;
   onClose: () => void;
 }) {
+  const { t } = useTranslation();
   const [confirmText, setConfirmText] = React.useState('');
   const [loading, setLoading] = React.useState(false);
   const isOwner = nest.role === NestRole.Owner;
-  const ownerBlocked = isOwner && memberCount > 0;
+  // API rule: the last Owner cannot leave (Nest_LastOwnerCannotLeave); they must delete the nest.
+  // While the count is unknown the Owner is treated as the last one (the API enforces it anyway).
+  const ownerBlocked = isOwner && (otherOwnerCount ?? 0) === 0;
   const needsConfirmText = isOwner;
   const confirmed = !needsConfirmText || confirmText === nest.name;
 
@@ -1332,11 +1485,7 @@ function LeaveNestDialog({
               {isOnlyNest ? (
                 <p>Este é o seu único ninho. Não é possível sair sem ter outro ninho disponível.</p>
               ) : ownerBlocked ? (
-                <p>
-                  Você é o <strong>Owner</strong> e ainda há{' '}
-                  <strong>{memberCount} membro(s)</strong> neste ninho. Remova todos os membros
-                  antes de sair.
-                </p>
+                <p>{t('nestInvites.lastOwnerCannotLeave')}</p>
               ) : (
                 <>
                   <p>
@@ -1483,6 +1632,7 @@ export function NestManagerModal({ open, onClose, onOpenChange, initialMode = 'l
   const [leaveTarget, setLeaveTarget] = React.useState<AppUserNest | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<AppUserNest | null>(null);
   const [memberCounts, setMemberCounts] = React.useState<Record<string, number>>({});
+  const [otherOwnerCounts, setOtherOwnerCounts] = React.useState<Record<string, number>>({});
   const fetchedNests = React.useRef<Set<string>>(new Set());
 
   React.useEffect(() => {
@@ -1499,9 +1649,14 @@ export function NestManagerModal({ open, onClose, onOpenChange, initialMode = 'l
       fetchedNests.current.add(nestId);
       try {
         const members = await nestService.getNestMembers(nestId);
+        const others = members.filter((m) => m.userId !== user?.id);
         setMemberCounts((prev) => ({
           ...prev,
-          [nestId]: members.filter((m) => m.userId !== user?.id).length,
+          [nestId]: others.length,
+        }));
+        setOtherOwnerCounts((prev) => ({
+          ...prev,
+          [nestId]: others.filter((m) => m.role === NestRole.Owner).length,
         }));
       } catch {
         fetchedNests.current.delete(nestId);
@@ -1547,7 +1702,7 @@ export function NestManagerModal({ open, onClose, onOpenChange, initialMode = 'l
       setLeaveTarget(null);
       handleClose();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Erro ao sair do ninho.');
+      toast.error(resolveErrorMessage(e, 'Erro ao sair do ninho.'));
     }
   };
 
@@ -1559,7 +1714,7 @@ export function NestManagerModal({ open, onClose, onOpenChange, initialMode = 'l
       setDeleteTarget(null);
       handleClose();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Erro ao excluir ninho.');
+      toast.error(resolveErrorMessage(e, 'Erro ao excluir ninho.'));
     }
   };
 
@@ -1963,7 +2118,7 @@ export function NestManagerModal({ open, onClose, onOpenChange, initialMode = 'l
       {leaveTarget && (
         <LeaveNestDialog
           nest={leaveTarget}
-          memberCount={memberCounts[leaveTarget.nestId] ?? 0}
+          otherOwnerCount={otherOwnerCounts[leaveTarget.nestId]}
           isOnlyNest={nests.length <= 1}
           onConfirm={handleLeave}
           onClose={() => setLeaveTarget(null)}

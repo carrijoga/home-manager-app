@@ -10,10 +10,15 @@ export const NestInviteSchema = z.object({
   nestId: UuidSchema,
   email: z.string().email(),
   role: NestRoleSchema,
+  /** Effective status: a Pending invite past `expiresAtUtc` is reported as Expired; Cancelled = revoked. */
   status: InviteStatusSchema,
   createdAtUtc: DateTimeSchema,
+  /** End of validity (7 days after the invite was issued or last resent). */
+  expiresAtUtc: DateTimeSchema,
 });
 export type NestInvite = z.infer<typeof NestInviteSchema>;
+
+export const NestInviteListSchema = z.array(NestInviteSchema);
 
 export const NestMemberPresenceSchema = z.object({
   userId: UuidSchema,
@@ -35,6 +40,12 @@ export const NestMemberSchema = z.object({
 export type NestMember = z.infer<typeof NestMemberSchema>;
 
 // ── Requests ─────────────────────────────────────────────────────────────────
+
+/** Body of `POST /api/nests/invites/accept`: the raw token from the e-mail link. */
+export const AcceptNestInviteRequestSchema = z.object({
+  token: z.string().min(1),
+});
+export type AcceptNestInviteRequest = z.infer<typeof AcceptNestInviteRequestSchema>;
 
 export const CreateNestRequestSchema = z.object({
   name: z.string().min(1, 'Nome do ninho é obrigatório'),

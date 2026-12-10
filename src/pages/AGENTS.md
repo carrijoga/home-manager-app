@@ -30,9 +30,16 @@ Auth and standalone flow pages (`/login`, `/register`, `/reset-password`, `/reco
 
 ## Invitation flow (`InviteAccept.tsx`)
 
-1. The user opens an invite link (`/invite?code=...`).
-2. The page validates the invitation through `nestService`.
-3. Shows nest details and lets the user accept.
-4. On acceptance, updates the active nest and redirects to the dashboard.
+Two kinds of link reach `/invite`:
+
+- `/invite?code=ABC123` — the nest's short join code (`nestService.joinNestByCode`).
+- `/invite?token=...` — a personal e-mail invite. The token is a secret:
+  1. On load the page moves it to `sessionStorage` (`pending_invite_token`, helpers in `@/lib/pendingInvite`) and removes it from the address bar with a `replace` navigation. It is never put back in a URL (Login/Register/GoogleCallback send the user to plain `/invite`, which reads it from `sessionStorage`) and never logged. Legacy `?inviteToken=` on Login/Register is captured and stripped the same way.
+  2. Accept is `nestService.acceptInvite(token)` → `POST /api/nests/invites/accept` with `{ token }` in the body (the old `accept-invite/{token}` route is deprecated in the API and no longer used).
+  3. The outcome is decided by the API error **code** (`classifyInviteError`), never by message text: `Nest_UserAlreadyMember`/`User_AlreadyInNest` → already a member; `NestInvite_RecipientMismatch` → sign in with the invited e-mail (offers switching account); `Nest_JoinAttemptsExceeded` or HTTP 429 → try later; `NestInvite_NotFoundInvite` (unknown, used, revoked or expired) and other 400/404 codes → invalid.
+  4. The pending token/code is cleared from `sessionStorage` on success, already-member and invalid; it is kept on recipient mismatch, rate limit and transient (network/5xx/401) failures.
+  5. Logout (`authService.logout`, `AppContext.clearUser`) and session expiry clear both pending keys (`clearPendingInvite`), so a pending invite never carries over to the next account in the tab. The only exception is the "sign in with another account" button on a recipient mismatch, which re-stores the token after logging out.
+  6. A link with both `?code=` and `?token=` is a code invite: the token is dropped (not stored) and removed from the URL.
+  7. On a transient failure of an e-mail invite the page offers "try again" with the same token instead of "try another code".
 
 Mudanças em fluxos de autenticação/convite são **Críticas** (root `AGENTS.md` §9) e exigem revisão de segurança.

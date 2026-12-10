@@ -30,6 +30,7 @@ Many components have a sibling `*.stories.tsx` (Storybook). Keep stories working
 - Keep layout logic in the module; extract to `common/` (or a module subfolder) only when reused.
 - Data: global data via `useApp()`; feature data via services (`src/services/`). **Estado atual:** todos os módulos chamam services diretamente (não via `AppContext`), embora a regra anterior dissesse "modules never call services directly". O padrão vigente é o do código; a decisão de manter ou mudar está pendente com o proprietário (`docs/memory/MEMORY.md`). Nunca importe `src/mocks/data.ts` nem chame `fetch` em componente.
 - Text via i18n (root `AGENTS.md` §6.6).
+- Nest roles (`modals/NestManagerModal.tsx`) mirror the API matrix and gate the **requests**, not only the UI: Owner/Admin edit name/description/icon, see the join code and manage invites (list, invite, resend, revoke); a Member must not call `getNestCode`/`getNestInvites` (the API refuses them). Only an Owner removes members, never self or another Owner. The last Owner cannot leave (they delete the nest). Invite `status` is the API's effective status (Expired for a pending invite past `expiresAtUtc`, Cancelled = revoked).
 
 ## Form & modal conventions (mandatory)
 

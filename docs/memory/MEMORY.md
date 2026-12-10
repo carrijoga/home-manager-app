@@ -12,7 +12,10 @@ Decisões, known issues, pendências e padrões do frontend que precisam persist
 ## Known Issues & Gotchas
 
 - **Scroll lock de overlays** — `Sheet`/`Dialog` (Radix) e overlays próprios precisam liberar o scroll do conteúdo interno; overlays não-Radix devem usar `useEscapeScrollLock`. Ver `src/components/AGENTS.md` e `docs/PENDING-overlay-scroll-category-picker.md`.
-- **Tokens em `localStorage`** — `tokenStorage` (`src/services/api/httpClient.ts`) guarda access/refresh token em `localStorage`; qualquer XSS os expõe. Não adicione novas superfícies de HTML não sanitizado.
+- **Tokens em `localStorage`** — `tokenStorage` (`src/services/api/httpClient.ts`) guarda access/refresh token em `localStorage`; qualquer XSS os expõe. Não adicione novas superfícies de HTML não sanitizado. Auditoria de 2026-12-09: o backend lê o refresh **só do cookie**, então o refresh token em `localStorage` não tem função (tarefa T-09).
+- **Sem CSP/Referrer-Policy/Permissions-Policy/HSTS** (`vercel.json`) — auditoria de 2026-12-09, tarefa T-10.
+- **Login Google da UI incompatível com o backend** — `loginWithGoogle` faz `POST /api/auth/google/callback {code}`; a API só tem `GET`. Ver S-08 em `../../../ninhoapp-api/Docs/SECURITY-AUDIT-2026-12-09.md`; decisão do proprietário pendente.
+- **Auditoria de segurança fase 1** (2026-12-09) — relatório completo e plano T-01…T-19 em `../../ninhoapp-api/Docs/SECURITY-AUDIT-2026-12-09.md` (itens de frontend: S-09, S-10, S-19). Sem correções aplicadas.
 
 ## Pending / Deferred Work
 

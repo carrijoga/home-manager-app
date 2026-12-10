@@ -3637,7 +3637,8 @@
         "tags": [
           "Nest"
         ],
-        "summary": "Updates the details of an existing nest for the authenticated user.",
+        "summary": "Updates name, description and icon of a nest. Owner or Admin only (Member ⇒ 400 `Nest_InsufficientRole`).",
+        "description": "`Members` in the body is ignored: roles and removals are not changed by this endpoint.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3690,7 +3691,7 @@
         "tags": [
           "Nest"
         ],
-        "summary": "Processes a request for the current user to leave their assigned nest.",
+        "summary": "The current user leaves the current nest. The last Owner cannot leave (400 `Nest_LastOwnerCannotLeave`);\r\nthey must delete the nest instead.",
         "responses": {
           "200": {
             "description": "OK"
@@ -3811,7 +3812,7 @@
         "tags": [
           "Nest"
         ],
-        "summary": "Retrieves the current nest's shareable code.",
+        "summary": "Retrieves the current nest's shareable join code. Owner or Admin only (Member ⇒ 400 `Nest_InsufficientRole`):\r\nthe code lets anyone join the nest as Member.",
         "responses": {
           "200": {
             "description": "OK",
@@ -3838,17 +3839,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "text/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -3861,7 +3862,7 @@
         "tags": [
           "Nest"
         ],
-        "summary": "Regenerates the current nest's shareable code, invalidating the previous one.",
+        "summary": "Regenerates the current nest's shareable code, invalidating the previous one immediately (this is how a shared\r\ncode is revoked). Owner or Admin only (Member ⇒ 400 `NestInvite_CannotInvite`).",
         "responses": {
           "200": {
             "description": "OK",
@@ -3911,7 +3912,8 @@
         "tags": [
           "Nest"
         ],
-        "summary": "Joins a nest directly using its shareable code.",
+        "summary": "Joins a nest as Member using its shareable code.",
+        "description": "Limited per IP (policy `NestJoin`, 429 when exceeded) and per user: after 10 unknown codes the user gets\r\n400 `Nest_JoinAttemptsExceeded` for 15 minutes after the last failure, even for a correct code.\r\nAn unknown code is 400 `Nest_NotFound`.",
         "parameters": [
           {
             "name": "code",
@@ -3931,17 +3933,37 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "text/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -3954,24 +3976,33 @@
         "tags": [
           "Nest"
         ],
-        "summary": "Retrieves all invites associated with the current nest.",
+        "summary": "Retrieves all invites of the current nest with their effective status (a pending invite past\r\n`expiresAtUtc` is reported as `Expired`; `Cancelled` means revoked). Owner or Admin only\r\n(Member ⇒ 400 `Nest_InsufficientRole`). No invites ⇒ 400 `NestInvite_NotFoundNest` (unchanged).",
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/NestInviteResponse"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NestInviteResponse"
+                  }
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NestInviteResponse"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NestInviteResponse"
+                  }
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NestInviteResponse"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NestInviteResponse"
+                  }
                 }
               }
             }
@@ -3981,17 +4012,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "text/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -4004,7 +4035,8 @@
         "tags": [
           "Nest"
         ],
-        "summary": "Sends an invitation to join the current nest to the specified email address.",
+        "summary": "E-mails an invitation (valid for 7 days, single use, bound to that e-mail) to join the current nest as Member.\r\nOwner or Admin only (checked before anything else; Member ⇒ 400 `NestInvite_CannotInvite`).",
+        "description": "The response is the same whether or not an account exists for the e-mail (200; an existing account also gets an\r\nin-app notice). 400 `Nest_AlreadyInvited` only while a pending, unexpired invite for the same e-mail exists\r\nin this nest; 400 `User_AlreadyInNest` if that e-mail's account is already a member. Limited per IP\r\n(policy `NestInvite`, 429).",
         "parameters": [
           {
             "name": "email",
@@ -4024,17 +4056,37 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "text/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4047,7 +4099,8 @@
         "tags": [
           "Nest"
         ],
-        "summary": "Resends an existing invitation to join the current nest using the specified invite ID.",
+        "summary": "Resends a pending invite of the current nest with a new token: the previous link stops working and the validity\r\nis renewed for 7 days. Owner or Admin only (Member ⇒ 400 `Nest_InsufficientRole`).",
+        "description": "An invite of another nest or an unknown id ⇒ 400 `NestInvite_NotFoundInvite`; an accepted, revoked or\r\nsuperseded invite ⇒ 400 `NestInvite_NotPending`. Limited per IP (policy `NestInvite`, 429).",
         "parameters": [
           {
             "name": "inviteId",
@@ -4068,17 +4121,176 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "text/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/nests/invites/{inviteId}/revoke": {
+      "post": {
+        "tags": [
+          "Nest"
+        ],
+        "summary": "Revokes a pending invite of the current nest: its link stops working and the e-mail can be invited again.\r\nOwner or Admin only (Member ⇒ 400 `Nest_InsufficientRole`).",
+        "description": "An invite of another nest or an unknown id ⇒ 400 `NestInvite_NotFoundInvite`; not pending ⇒ 400\r\n`NestInvite_NotPending`. A revoked invite is listed with status `Cancelled`.",
+        "parameters": [
+          {
+            "name": "inviteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/nests/invites/accept": {
+      "post": {
+        "tags": [
+          "Nest"
+        ],
+        "summary": "Accepts an e-mail invite with the raw token from the link, sent in the body.",
+        "description": "Requires an invite that is pending and within its validity, and an account whose e-mail is the invite's\r\nrecipient (case-insensitive). Unknown, already used, revoked or expired token ⇒ 400\r\n`NestInvite_NotFoundInvite` (one error for all); other account e-mail ⇒ 400\r\n`NestInvite_RecipientMismatch`; already a member ⇒ 400 `Nest_UserAlreadyMember` (the invite is not\r\nconsumed). Concurrent accepts create one membership; the other gets `NestInvite_NotFoundInvite`.\r\nLimited per IP (policy `NestInvite`, 429). Does not require `X-Nest-Id`.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptNestInviteRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptNestInviteRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptNestInviteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4091,7 +4303,8 @@
         "tags": [
           "Nest"
         ],
-        "summary": "Accepts an invitation to join a nest using the specified token hash.",
+        "summary": "Deprecated: use `POST api/nests/invites/accept` with `{ \"token\": \"...\" }`. Same rules and errors.",
+        "description": "Kept only while the Ninho Web migrates. The route segment is the raw token from the e-mail link (historically\r\ncalled `tokenHash`), never the stored hash. The application's own logs redact it\r\n(`Logging/SensitivePathRedaction`: request log and every `RequestPath`/`Path` property), but\r\nanything outside the process — Cloudflare/Railway edge and proxy access logs, browser history — still sees the\r\nlive token. That residual is accepted only until this route is removed.",
         "parameters": [
           {
             "name": "tokenHash",
@@ -4111,17 +4324,37 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "text/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4134,7 +4367,7 @@
         "tags": [
           "Nest"
         ],
-        "summary": "Removes a member from the current nest.",
+        "summary": "Removes a member from the current nest. Owner only (otherwise 400 `Nest_OnlyOwnerCanRemoveMember`); the\r\nOwner cannot remove themself (400 `Nest_CannotRemoveSelf`) nor another Owner (400 `Nest_CannotRemoveOwner`).",
         "parameters": [
           {
             "name": "userId",
@@ -6499,6 +6732,19 @@
   },
   "components": {
     "schemas": {
+      "AcceptNestInviteRequest": {
+        "required": [
+          "token"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The raw token from the invite link (`?token=`). Sent in the body so it never appears in an API URL or request log."
+          }
+        },
+        "description": "Body of `POST api/nests/invites/accept`."
+      },
       "AccountType": {
         "type": "integer"
       },
@@ -8000,7 +8246,8 @@
           "email",
           "role",
           "status",
-          "createdAtUtc"
+          "createdAtUtc",
+          "expiresAtUtc"
         ],
         "type": "object",
         "properties": {
@@ -8022,6 +8269,10 @@
             "$ref": "#/components/schemas/InviteStatus"
           },
           "createdAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAtUtc": {
             "type": "string",
             "format": "date-time"
           }

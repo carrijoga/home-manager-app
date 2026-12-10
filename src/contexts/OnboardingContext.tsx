@@ -37,6 +37,15 @@ export function OnboardingProvider({ children }: { children: React.ReactNode }) 
   const [activeTour, setActiveTour] = useState<TourDefinition | null>(null);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
 
+  // Isolamento entre usuários: logout ou troca de usuário fecha modal e tour do anterior e volta ao
+  // estado local do novo usuário (ou de visitante) antes do carregamento abaixo.
+  useEffect(() => {
+    setIsInitialModalOpen(false);
+    setActiveTour(null);
+    setCurrentStepIndex(0);
+    setState(getLocalOnboardingState(user?.id));
+  }, [user?.id]);
+
   // Carrega o estado ao trocar de usuário ou autenticar
   useEffect(() => {
     if (!user || !sessionChecked) return;

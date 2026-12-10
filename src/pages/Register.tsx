@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { useTranslation } from '@/hooks/useTranslation';
 import { getCurrentLanguage, languageToApiLocale } from '@/i18n';
 import { getPendingInviteCode, setPendingInviteToken, withoutParams } from '@/lib/pendingInvite';
 import { RegisterRequestSchema } from '@/schemas/auth';
@@ -67,6 +68,7 @@ const SLIDES: Slide[] = [
 function Register() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { t } = useTranslation();
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [activeSlide, setActiveSlide] = useState(0);
@@ -382,8 +384,10 @@ function Register() {
                   <Input
                     id="password"
                     type={showPassword ? 'text' : 'password'}
-                    placeholder="Mínimo de 6 caracteres"
+                    placeholder="••••••••"
                     autoComplete="new-password"
+                    maxLength={128}
+                    aria-describedby="password-policy"
                     {...register('password')}
                     className="h-9 border-border bg-background pl-9 pr-9 text-sm text-foreground focus:ring-1 focus:ring-primary"
                   />
@@ -401,8 +405,12 @@ function Register() {
                     )}
                   </button>
                 </div>
-                {errors.password && (
+                {errors.password ? (
                   <p className="text-[10px] text-destructive">{errors.password.message}</p>
+                ) : (
+                  <p id="password-policy" className="text-[10px] text-muted-foreground">
+                    {t('auth.passwordPolicyHint')}
+                  </p>
                 )}
               </div>
 
@@ -418,6 +426,7 @@ function Register() {
                     type={showConfirmPassword ? 'text' : 'password'}
                     placeholder="Repita a senha"
                     autoComplete="new-password"
+                    maxLength={128}
                     {...register('confirmPassword')}
                     className="h-9 border-border bg-background pl-9 pr-9 text-sm text-foreground focus:ring-1 focus:ring-primary"
                   />

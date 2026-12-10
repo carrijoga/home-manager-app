@@ -1,8 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowRight, CheckCircle2, KeyRound, Lock, XCircle } from 'lucide-react';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { z } from 'zod';
 
@@ -14,12 +14,15 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { useTranslation } from '@/hooks/useTranslation';
+import { getCapturedUrlToken, readQueryParam, stripQueryParams } from '@/lib/urlSecrets';
+import { PasswordSchema } from '@/schemas/auth';
 import { resetPassword } from '@/services/authService';
 
 const ResetPasswordFormSchema = z
   .object({
-    newPassword: z.string().min(6, 'A senha deve ter pelo menos 6 caracteres'),
-    confirmPassword: z.string().min(6, 'A confirmação de senha é obrigatória'),
+    newPassword: PasswordSchema,
+    confirmPassword: z.string().min(1, 'A confirmação de senha é obrigatória'),
   })
   .refine((data) => data.newPassword === data.confirmPassword, {
     message: 'As senhas não coincidem',
@@ -30,10 +33,14 @@ type ResetPasswordFormData = z.infer<typeof ResetPasswordFormSchema>;
 
 export default function ResetPassword() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const rawTokenMatch = window.location.search.match(/[?&]token=([^&]+)/);
-  const token = rawTokenMatch ? decodeURIComponent(rawTokenMatch[1]) : searchParams.get('token');
-
+  const { t } = useTranslation();
+  // O token do link é um segredo: vai para o estado e sai da barra de endereço antes da pintura.
+  const [token] = useState<string | null>(
+    () => getCapturedUrlToken() ?? readQueryParam('token')
+  );
+  useLayoutEffect(() => {
+    stripQueryParams(['token']);
+  }, []);
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -146,6 +153,7 @@ export default function ResetPassword() {
                         type={showPassword ? 'text' : 'password'}
                         placeholder="••••••••"
                         autoComplete="new-password"
+                        maxLength={128}
                         {...register('newPassword')}
                         className="h-10 border-border/80 bg-background pl-9 pr-9 text-sm"
                       />
@@ -159,8 +167,10 @@ export default function ResetPassword() {
                         {showPassword ? <EyeOffIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
                       </button>
                     </div>
-                    {errors.newPassword && (
+                    {errors.newPassword ? (
                       <p className="text-xs text-destructive">{errors.newPassword.message}</p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">{t('auth.passwordPolicyHint')}</p>
                     )}
                   </div>
 
@@ -175,6 +185,7 @@ export default function ResetPassword() {
                         type={showConfirmPassword ? 'text' : 'password'}
                         placeholder="••••••••"
                         autoComplete="new-password"
+                        maxLength={128}
                         {...register('confirmPassword')}
                         className="h-10 border-border/80 bg-background pl-9 pr-9 text-sm"
                       />

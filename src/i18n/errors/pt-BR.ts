@@ -2,7 +2,7 @@ import type { ErrorDictionary } from '../types';
 
 /**
  * Dicionário de mensagens de erro amigáveis em Português (pt-BR).
- * Mapeia todos os 139 códigos estáveis do backend (NinhoApp.Shared.ErrorCode).
+ * Mapeia todos os códigos estáveis do backend (NinhoApp.Shared.ErrorCode).
  */
 export const ptBR: ErrorDictionary = {
   // Anexos
@@ -12,6 +12,15 @@ export const ptBR: ErrorDictionary = {
   Auth_InvalidOrExpiredRefreshToken: 'Sua sessão expirou. Faça login novamente.',
   Auth_RefreshTokenIsMissing: 'Token de atualização não informado.',
   Security_InvalidOrExpiredToken: 'Token de segurança inválido ou expirado.',
+  Auth_CsrfValidationFailed: 'Não foi possível validar a origem da requisição. Recarregue a página e tente novamente.',
+  Auth_EmailVerificationTokenInvalid: 'O link de confirmação de e-mail é inválido, expirou ou já foi usado. Peça um novo link.',
+  Security_ResetQueryNotAccepted: 'Este link de redefinição está em um formato antigo. Solicite uma nova recuperação de senha.',
+
+  // Política de senha
+  Password_TooShort: 'A senha deve ter pelo menos 8 caracteres.',
+  Password_TooLong: 'A senha deve ter no máximo 128 caracteres.',
+  Password_TooCommon: 'Essa senha é muito comum e fácil de adivinhar. Escolha outra.',
+  Password_ContainsPersonalInfo: 'A senha não pode ser igual ao seu e-mail ou nome de usuário.',
 
   // Contas Bancárias
   BankAccount_AccountNotFound: 'Conta bancária não encontrada.',
@@ -146,6 +155,7 @@ export const ptBR: ErrorDictionary = {
   Nest_CannotRemoveSelf: 'Você não pode remover a si mesmo. Use a opção de sair do ninho.',
   Nest_InsufficientRole: 'Você não tem permissão para realizar esta ação neste ninho.',
   Nest_JoinAttemptsExceeded: 'Muitas tentativas de entrar em um ninho. Aguarde alguns minutos e tente novamente.',
+  Nest_InviteRequiresVerifiedEmail: 'Confirme o seu e-mail antes de aceitar este convite.',
   Nest_LastOwnerCannotLeave: 'Você é o último proprietário deste ninho e não pode sair. Exclua o ninho se não quiser mais usá-lo.',
   Nest_MemberLeftNotificationMessage: '{0} saiu do ninho {1}.',
   Nest_MemberLeftNotificationTitle: 'Um membro saiu do ninho',
@@ -213,6 +223,10 @@ export const ptBR: ErrorDictionary = {
   User_Google_AuthenticationFailed: 'Falha na autenticação com a conta Google.',
   User_Google_ClaimIsMissing:
     'Não foi possível obter todas as informações necessárias da sua conta Google.',
+  User_Google_EmailNotVerified: 'O Google não confirmou o seu e-mail. Use uma conta Google com e-mail verificado.',
+  User_Google_AccountLinkRequiresVerification:
+    'Já existe uma conta com este e-mail que ainda não foi confirmada. Entre com a senha (ou redefina-a pelo e-mail) e confirme o e-mail antes de usar o Google.',
+  User_Google_SubjectMismatch: 'Esta conta já está vinculada a outra conta Google.',
   User_InvalidAvatarSlug: 'O avatar selecionado não é uma opção válida.',
   User_InvalidCredentials: 'As credenciais informadas são inválidas.',
   User_InvalidInformations: 'As informações de cadastro fornecidas são inválidas.',
@@ -238,4 +252,18 @@ export const ptBR: ErrorDictionary = {
   Weather_ServiceMisconfigured: 'O serviço de meteorologia não está configurado adequadamente.',
   Weather_ServiceUnavailable: 'O serviço de meteorologia está temporariamente indisponível.',
   Weather_UnexpectedError: 'Ocorreu um erro inesperado ao consultar a previsão do tempo.',
+
+  // Versões e changelog
+  Version_AlreadyExists: 'Já existe uma versão com este número.',
+  Version_ChangelogDescriptionTooLong: 'A descrição do changelog deve ter no máximo 1000 caracteres.',
+  Version_ChangelogTitleRequired: 'O título do changelog é obrigatório.',
+  Version_ChangelogTitleTooLong: 'O título do changelog deve ter no máximo 200 caracteres.',
+  Version_ChangelogTypeRequired: 'O tipo do changelog é obrigatório.',
+  Version_EnvironmentRequired: 'O ambiente é obrigatório.',
+  Version_EnvironmentTooLong: 'O ambiente deve ter no máximo 50 caracteres.',
+  Version_InvalidFormat: 'A versão deve seguir o versionamento semântico (ex.: 1.0.0, 1.0.0-alpha, 1.0.0+build).',
+  Version_ReleaseDateCannotBeFuture: 'A data de lançamento não pode estar no futuro.',
+  Version_ReleaseDateRequired: 'A data de lançamento é obrigatória.',
+  Version_VersionRequired: 'O número da versão é obrigatório.',
+  Version_VersionTooLong: 'A versão deve ter no máximo 50 caracteres.',
 };

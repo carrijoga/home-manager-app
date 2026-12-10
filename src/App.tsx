@@ -56,6 +56,7 @@ const Register = lazy(() => import('./pages/Register'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 const GoogleCallback = lazy(() => import('./pages/GoogleCallback'));
 const InviteAccept = lazy(() => import('./pages/InviteAccept'));
+const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
 // Componentes wrapper que conectam o context aos módulos
@@ -188,6 +189,16 @@ export const App: FC = () => {
                   element={
                     <Suspense fallback={<AuthSkeleton />}>
                       <GoogleCallback />
+                    </Suspense>
+                  }
+                />
+
+                {/* Link de confirmação de e-mail (token sai da URL ao carregar) */}
+                <Route
+                  path="/verify-email"
+                  element={
+                    <Suspense fallback={<AuthSkeleton />}>
+                      <VerifyEmail />
                     </Suspense>
                   }
                 />

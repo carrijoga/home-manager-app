@@ -2,7 +2,7 @@ import type { ErrorDictionary } from '../types';
 
 /**
  * Friendly error messages dictionary in English (en-US).
- * Maps all 139 stable error codes from backend (NinhoApp.Shared.ErrorCode).
+ * Maps all stable error codes from backend (NinhoApp.Shared.ErrorCode).
  */
 export const enUS: ErrorDictionary = {
   // Attachments
@@ -12,6 +12,15 @@ export const enUS: ErrorDictionary = {
   Auth_InvalidOrExpiredRefreshToken: 'Your session has expired. Please sign in again.',
   Auth_RefreshTokenIsMissing: 'Refresh token is missing.',
   Security_InvalidOrExpiredToken: 'Security token is invalid or expired.',
+  Auth_CsrfValidationFailed: 'The request origin could not be validated. Reload the page and try again.',
+  Auth_EmailVerificationTokenInvalid: 'The e-mail confirmation link is invalid, expired or already used. Request a new link.',
+  Security_ResetQueryNotAccepted: 'This reset link uses an old format. Request a new password recovery.',
+
+  // Password policy
+  Password_TooShort: 'The password must be at least 8 characters long.',
+  Password_TooLong: 'The password must be at most 128 characters long.',
+  Password_TooCommon: 'This password is too common and easy to guess. Choose another one.',
+  Password_ContainsPersonalInfo: 'The password cannot be the same as your e-mail or username.',
 
   // Bank Accounts
   BankAccount_AccountNotFound: 'Bank account not found.',
@@ -145,6 +154,7 @@ export const enUS: ErrorDictionary = {
   Nest_CannotRemoveSelf: 'You cannot remove yourself. Use the leave nest option instead.',
   Nest_InsufficientRole: 'You do not have permission to perform this action in this nest.',
   Nest_JoinAttemptsExceeded: 'Too many attempts to join a nest. Wait a few minutes and try again.',
+  Nest_InviteRequiresVerifiedEmail: 'Confirm your e-mail before accepting this invitation.',
   Nest_LastOwnerCannotLeave: 'You are the last owner of this nest and cannot leave. Delete the nest if you no longer want to use it.',
   Nest_MemberLeftNotificationMessage: '{0} left the nest {1}.',
   Nest_MemberLeftNotificationTitle: 'A member left the nest',
@@ -213,6 +223,10 @@ export const enUS: ErrorDictionary = {
   User_Google_AuthenticationFailed: 'Google authentication failed.',
   User_Google_ClaimIsMissing:
     'Could not retrieve all required information from your Google account.',
+  User_Google_EmailNotVerified: 'Google did not confirm your e-mail. Use a Google account with a verified e-mail.',
+  User_Google_AccountLinkRequiresVerification:
+    'An account with this e-mail already exists but has not been confirmed. Sign in with the password (or reset it by e-mail) and confirm the e-mail before using Google.',
+  User_Google_SubjectMismatch: 'This account is already linked to a different Google account.',
   User_InvalidAvatarSlug: 'The selected avatar is not a valid option.',
   User_InvalidCredentials: 'The provided credentials are invalid.',
   User_InvalidInformations: 'The provided registration information is invalid.',
@@ -238,4 +252,18 @@ export const enUS: ErrorDictionary = {
   Weather_ServiceMisconfigured: 'Weather service is not properly configured.',
   Weather_ServiceUnavailable: 'Weather service is temporarily unavailable.',
   Weather_UnexpectedError: 'An unexpected error occurred while checking the weather forecast.',
+
+  // Versions and changelog
+  Version_AlreadyExists: 'A version with this number already exists.',
+  Version_ChangelogDescriptionTooLong: 'The changelog description must be at most 1000 characters.',
+  Version_ChangelogTitleRequired: 'The changelog title is required.',
+  Version_ChangelogTitleTooLong: 'The changelog title must be at most 200 characters.',
+  Version_ChangelogTypeRequired: 'The changelog type is required.',
+  Version_EnvironmentRequired: 'The environment is required.',
+  Version_EnvironmentTooLong: 'The environment must be at most 50 characters.',
+  Version_InvalidFormat: 'The version must follow semantic versioning (e.g. 1.0.0, 1.0.0-alpha, 1.0.0+build).',
+  Version_ReleaseDateCannotBeFuture: 'The release date cannot be in the future.',
+  Version_ReleaseDateRequired: 'The release date is required.',
+  Version_VersionRequired: 'The version number is required.',
+  Version_VersionTooLong: 'The version must be at most 50 characters.',
 };

@@ -11,8 +11,8 @@ Hooks compartilhados. Complementa o `AGENTS.md` da raiz; em conflito, a raiz pre
 | `useDebounce.ts` | `useDebounce(value, delay?)` | Debounced value for search/filter inputs |
 | `use-mobile.tsx` | `useIsMobile()` → `boolean` | Mobile breakpoint detection |
 | `useTranslation.ts` | `useTranslation()` → `{ t, language, … }` | i18n in components (root §6.6) |
-| `useSignalR.ts` | `useSignalR(url: string \| null)` → `{ connectionRef, isConnected }` | Generic SignalR connection; pass `null` to stay disconnected. Register handlers on `connectionRef.current` |
-| `useNotificationRealtime.ts` | `useNotificationRealtime(…)` | `/hubs/notifications` subscription |
+| `useSignalR.ts` | `useSignalR(url: string \| null)` → `{ connectionRef, isConnected }` | Generic SignalR connection; pass `null` to stay disconnected. Register handlers on `connectionRef.current`. Token via async `getFreshAccessToken` (in-memory, renewed when < 60 s left); the connection is tracked so `resetClientState()` stops it |
+| `useNotificationRealtime.ts` | `useNotificationRealtime({ enabled, userKey, onNotificationReceived })`, `subscribeToNotifications` | `/hubs/notifications` subscription; mounted only by `NotificationContext`, reconnects when `userKey` (user id) changes; listener removed with `off()` and ignores late events after cleanup |
 | `useDashboardRealtime.ts` | `useDashboardRealtime(…)` | `/hubs/dashboard?nestId=` subscription |
 | `useNestPresence.ts` | `useNestPresence(…)` | Online presence of nest members |
 | `usePolling.ts` | `usePolling(…)` | Periodic polling; pauses while the tab is hidden |

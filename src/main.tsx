@@ -7,7 +7,13 @@ import { BrowserRouter } from 'react-router-dom';
 
 import App from './App';
 import { ThemeProvider } from './contexts/ThemeContext';
+import { clearPendingInviteToken, setPendingInviteToken } from './lib/pendingInvite';
 import { initGlobalClickProtection } from './lib/preventDoubleClick';
+import { captureUrlSecrets } from './lib/urlSecrets';
+
+// Antes de tudo: tokens de uso único (reset, verificação, convite) saem da barra de endereço antes
+// de carregar chunks, renovar a sessão ou o service worker ver a URL.
+captureUrlSecrets(setPendingInviteToken, clearPendingInviteToken);
 
 // Inicializa proteção global contra cliques duplos em botões
 initGlobalClickProtection();

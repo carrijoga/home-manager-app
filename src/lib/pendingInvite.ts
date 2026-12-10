@@ -62,6 +62,8 @@ export type InviteErrorKind =
   | 'already_member'
   /** Signed in with an account whose e-mail is not the invited one; the invite stays valid. */
   | 'recipient_mismatch'
+  /** The account's e-mail is not verified yet (Fase 4); the invite stays valid. */
+  | 'email_not_verified'
   /** 429 or the per-user JoinByCode lock: try again later. */
   | 'rate_limited'
   /** Unknown, used, revoked or expired invite / unknown code: definitive. */
@@ -85,6 +87,7 @@ export function classifyInviteError(error: unknown): InviteErrorKind {
 
   if (code && ALREADY_MEMBER_CODES.has(code)) return 'already_member';
   if (code === 'NestInvite_RecipientMismatch') return 'recipient_mismatch';
+  if (code === 'Nest_InviteRequiresVerifiedEmail') return 'email_not_verified';
   if (code === 'Nest_JoinAttemptsExceeded' || status === 429) return 'rate_limited';
   if (code && INVALID_CODES.has(code)) return 'invalid';
   // Any other 400/404 with an API code (e.g. an unknown nest code) is a definitive refusal.

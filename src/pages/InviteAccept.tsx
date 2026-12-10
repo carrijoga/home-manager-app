@@ -1,5 +1,5 @@
 import { CheckCircle2, Clock, KeyRound, Loader2, MailWarning, UserCheck, UserPlus, XCircle } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import Logo from '@/components/common/Logo';
@@ -27,6 +27,7 @@ type Status =
   | 'success'
   | 'already_member'
   | 'recipient_mismatch'
+  | 'email_not_verified'
   | 'rate_limited'
   | 'error'
   | 'input_code';
@@ -44,6 +45,8 @@ export default function InviteAccept() {
   // A failed e-mail invite that may still be valid (network, timeout, 5xx): offer "retry" instead of
   // "try another code".
   const [retryableToken, setRetryableToken] = useState<string | null>(null);
+  const [resendState, setResendState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const [resendError, setResendError] = useState('');
   const attempted = useRef(false);
 
   const codeParam = searchParams.get('code');
@@ -54,8 +57,10 @@ export default function InviteAccept() {
     searchParams.get('code') ? null : searchParams.get('token') || getPendingInviteToken()
   );
 
-  // Move the token out of the address bar (history and Referer) as soon as it has been read.
-  useEffect(() => {
+  // Move the token out of the address bar (history and Referer) as soon as it has been read — before
+  // paint. main.tsx (captureUrlSecrets) normally already did it before React loaded; this is the
+  // fallback for in-app navigations to /invite?token=.
+  useLayoutEffect(() => {
     const params = new URLSearchParams(location.search);
     const urlToken = params.get('token');
     if (!urlToken) return;
@@ -97,6 +102,11 @@ export default function InviteAccept() {
           case 'recipient_mismatch':
             // Kept: the invite is still valid for the invited e-mail's account.
             setStatus('recipient_mismatch');
+            return;
+          case 'email_not_verified':
+            // Kept: the invite is not consumed; accept again after confirming the e-mail.
+            setResendState('idle');
+            setStatus('email_not_verified');
             return;
           case 'rate_limited':
             setStatus('rate_limited');
@@ -162,6 +172,19 @@ export default function InviteAccept() {
   // The token stays in sessionStorage; only the (non-secret) short code may travel in the URL.
   const authTarget = (path: '/login' | '/register') =>
     codeParam ? `${path}?inviteCode=${encodeURIComponent(codeParam)}` : path;
+
+  const handleResendVerification = async () => {
+    setResendState('sending');
+    try {
+      await authService.resendVerificationEmail();
+      setResendState('sent');
+    } catch (err) {
+      setResendError(
+        authService.resendVerificationErrorMessage(err, t('auth.verificationResendError'))
+      );
+      setResendState('error');
+    }
+  };
 
   const handleSwitchAccount = async () => {
     try {
@@ -325,6 +348,57 @@ export default function InviteAccept() {
               <Button
                 onClick={() => navigate('/dashboard', { replace: true })}
                 variant="outline"
+                className="h-11 w-full"
+              >
+                {t('inviteAccept.goHome')}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {status === 'email_not_verified' && (
+          <div className="space-y-6">
+            <MailWarning className="mx-auto size-14 text-amber-500" aria-hidden="true" />
+            <div className="space-y-2">
+              <h1 className="text-2xl font-bold text-foreground">
+                {t('inviteAccept.verifyEmailRequiredTitle')}
+              </h1>
+              <p className="text-sm text-muted-foreground">
+                {t('inviteAccept.verifyEmailRequiredDescription')}
+              </p>
+              {resendState === 'sent' && (
+                <p role="status" className="text-sm font-medium text-emerald-600">
+                  {t('auth.verificationResent')}
+                </p>
+              )}
+              {resendState === 'error' && (
+                <p role="alert" className="text-sm font-medium text-destructive">
+                  {resendError}
+                </p>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Button
+                onClick={handleResendVerification}
+                disabled={resendState === 'sending' || resendState === 'sent'}
+                className="h-11 w-full font-semibold"
+              >
+                {resendState === 'sending'
+                  ? t('auth.resendingVerification')
+                  : t('auth.resendVerification')}
+              </Button>
+              {inviteToken && (
+                <Button
+                  onClick={() => processInvite(inviteToken, null)}
+                  variant="outline"
+                  className="h-11 w-full"
+                >
+                  {t('inviteAccept.retry')}
+                </Button>
+              )}
+              <Button
+                onClick={() => navigate('/dashboard', { replace: true })}
+                variant="ghost"
                 className="h-11 w-full"
               >
                 {t('inviteAccept.goHome')}

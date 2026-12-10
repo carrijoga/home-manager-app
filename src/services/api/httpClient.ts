@@ -1,6 +1,7 @@
 /**
  * Cliente HTTP unificado para todas as requisições à API.
- * Gerencia refresh automático de token (401) via cookie HttpOnly.
+ * Access token em memória (`./authSession`) enviado como Bearer; refresh automático (401) via cookie
+ * HttpOnly + header CSRF. Nenhum token é gravado em localStorage/sessionStorage.
  */
 
 // Vazio por padrão: as requisições ficam relativas à origem atual e são
@@ -10,6 +11,16 @@ const BASE_URL = (import.meta.env?.VITE_API_URL || '').replace(/\/$/, '');
 const TIMEOUT_MS = 10_000;
 
 import { getCurrentLanguage, getDefaultErrorMessage, getErrorMessageByCode, getRateLimitMessage } from '@/i18n';
+
+import {
+  ACCESS_TOKEN_RENEW_SKEW_MS,
+  getAccessToken,
+  getSessionEpoch,
+  hasUsableAccessToken,
+  notifySessionExpired,
+  parseAuthTokenResponse,
+  setSession,
+} from './authSession';
 
 // ── Erro tipado ───────────────────────────────────────────────────────────────
 
@@ -35,82 +46,97 @@ export class ApiError extends Error {
   }
 }
 
-// ── Armazenamento de Tokens (Bearer Token & Refresh) ─────────────────────────
+// ── Sessão (access token só em memória) ──────────────────────────────────────
 
-const ACCESS_TOKEN_KEY = 'ninho_access_token';
-const REFRESH_TOKEN_KEY = 'ninho_refresh_token';
+/** Header exigido pela API em refresh/logout (autenticados por cookie): força preflight CORS. */
+export const CSRF_HEADER = 'X-Ninho-CSRF';
+const CSRF_HEADERS: Record<string, string> = { [CSRF_HEADER]: '1' };
 
-export const tokenStorage = {
-  getAccessToken: (): string | null => localStorage.getItem(ACCESS_TOKEN_KEY),
-  getRefreshToken: (): string | null => localStorage.getItem(REFRESH_TOKEN_KEY),
-  setTokens: (accessToken?: string, refreshToken?: string): void => {
-    if (accessToken) localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
-    if (refreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
-  },
-  clearTokens: (): void => {
-    localStorage.removeItem(ACCESS_TOKEN_KEY);
-    localStorage.removeItem(REFRESH_TOKEN_KEY);
-  },
-};
+function sessionExpiredError(): ApiError {
+  const expiredMsg =
+    getErrorMessageByCode('Auth_InvalidOrExpiredRefreshToken', getCurrentLanguage()) ??
+    'Sessão expirada. Faça login novamente.';
+  return new ApiError(
+    expiredMsg,
+    401,
+    'Auth_InvalidOrExpiredRefreshToken',
+    'Refresh token is invalid or expired.'
+  );
+}
+
+/** Grava a resposta de login/refresh `{ accessToken, accessTokenExpiresAtUtc }` na sessão em memória. */
+export function storeAuthTokenResponse(raw: unknown, expectedEpoch?: number): boolean {
+  const tokens = parseAuthTokenResponse(raw);
+  if (!tokens) return false;
+  return setSession(tokens, expectedEpoch);
+}
 
 // ── Refresh singleton (evita múltiplas chamadas paralelas) ────────────────────
 
-let refreshPromise: Promise<void> | null = null;
+/**
+ * Um refresh em voo por **epoch** de sessão: após `clearSession()` (logout, sessão expirada, troca
+ * de usuário) o refresh da sessão anterior não é reaproveitado por quem chega depois.
+ */
+let refreshState: { epoch: number; promise: Promise<void> } | null = null;
 
-async function doRefresh(): Promise<void> {
-  const refreshToken = tokenStorage.getRefreshToken();
-  const accessToken = tokenStorage.getAccessToken();
-
-  const refreshHeaders: Record<string, string> = {
-    'Content-Type': 'application/json',
-    Accept: 'application/json',
-  };
-
-  if (refreshToken) {
-    refreshHeaders['Authorization'] = `Bearer ${refreshToken}`;
-  } else if (accessToken) {
-    refreshHeaders['Authorization'] = `Bearer ${accessToken}`;
-  }
-
+/**
+ * `POST /api/auth/refresh` sem corpo: o refresh token vai só no cookie HttpOnly (`credentials: include`)
+ * e o header `X-Ninho-CSRF: 1` é obrigatório. Nunca envia Authorization nem grava nada em storage.
+ */
+async function doRefresh(startEpoch: number): Promise<void> {
   const response = await fetch(`${BASE_URL}/api/auth/refresh`, {
     method: 'POST',
     credentials: 'include',
-    headers: refreshHeaders,
-    body: JSON.stringify({
-      refreshToken: refreshToken ?? '',
-      accessToken: accessToken ?? '',
-    }),
+    headers: { Accept: 'application/json', ...CSRF_HEADERS },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
 
   if (!response.ok) {
-    tokenStorage.clearTokens();
-    const expiredMsg =
-      getErrorMessageByCode('Auth_InvalidOrExpiredRefreshToken', getCurrentLanguage()) ??
-      'Sessão expirada. Faça login novamente.';
-    throw new ApiError(
-      expiredMsg,
-      response.status,
-      'Auth_InvalidOrExpiredRefreshToken',
-      'Refresh token is invalid or expired.'
-    );
+    throw sessionExpiredError();
   }
 
   const data = await response.json().catch(() => null);
-  const newAccessToken = data?.accessToken || data?.token || data?.access_token;
-  const newRefreshToken = data?.refreshToken || data?.refresh_token;
-  if (newAccessToken || newRefreshToken) {
-    tokenStorage.setTokens(newAccessToken, newRefreshToken);
+  if (!parseAuthTokenResponse(data)) {
+    throw sessionExpiredError();
+  }
+  // Se a sessão foi limpa durante o refresh (logout/troca de usuário), o token novo é descartado.
+  if (!storeAuthTokenResponse(data, startEpoch)) {
+    throw sessionExpiredError();
   }
 }
 
-async function refreshOnce(): Promise<void> {
-  if (!refreshPromise) {
-    refreshPromise = doRefresh().finally(() => {
-      refreshPromise = null;
-    });
+function refreshOnce(): Promise<void> {
+  const epoch = getSessionEpoch();
+  if (refreshState && refreshState.epoch === epoch) return refreshState.promise;
+  const state = {
+    epoch,
+    promise: doRefresh(epoch).finally(() => {
+      if (refreshState === state) refreshState = null;
+    }),
+  };
+  refreshState = state;
+  return state.promise;
+}
+
+/**
+ * Token para o SignalR (`accessTokenFactory`): lê a sessão em memória e renova antes se o token
+ * falta ou vence em menos de 60 s. Cada (re)conexão chama de novo, então usa sempre o token atual.
+ * Falha no refresh → sessão expirada (avisada uma vez) e string vazia (a conexão falha com 401).
+ * Se a sessão mudou durante a espera (logout/troca de usuário), devolve vazio: uma conexão aberta
+ * para o usuário anterior nunca recebe o token do próximo.
+ */
+export async function getFreshAccessToken(): Promise<string> {
+  const startEpoch = getSessionEpoch();
+  if (!hasUsableAccessToken(ACCESS_TOKEN_RENEW_SKEW_MS)) {
+    try {
+      await refreshOnce();
+    } catch {
+      notifySessionExpired(startEpoch);
+      return '';
+    }
   }
-  return refreshPromise;
+  if (getSessionEpoch() !== startEpoch) return '';
+  return getAccessToken() ?? '';
 }
 
 // ── Base request ──────────────────────────────────────────────────────────────
@@ -146,7 +172,7 @@ function buildHeaders(
     ...headers,
   };
 
-  const accessToken = tokenStorage.getAccessToken();
+  const accessToken = getAccessToken();
   if (accessToken && !baseHeaders['Authorization']) {
     baseHeaders['Authorization'] = `Bearer ${accessToken}`;
   }
@@ -163,6 +189,8 @@ function buildHeaders(
 
 async function baseRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, headers = {}, skipRefresh = false, signal } = options;
+  // Sessão em que a requisição nasceu (o Bearer abaixo é dela).
+  const startEpoch = getSessionEpoch();
   const requestHeaders = buildHeaders(body, headers);
   const requestSignal = combineSignals(TIMEOUT_MS, signal);
 
@@ -174,23 +202,20 @@ async function baseRequest<T>(path: string, options: RequestOptions = {}): Promi
     signal: requestSignal,
   });
 
-  // Tenta refresh em 401 e repete uma vez
+  // Tenta refresh em 401 e repete uma vez. Sem loop: a repetição não refaz o refresh, e um refresh
+  // falho avisa a sessão expirada uma única vez (notifySessionExpired).
+  // Tudo é condicionado ao epoch do início da requisição: se a sessão foi limpa/trocada no meio
+  // (logout, troca de usuário), não há refresh, retry (que levaria o Bearer do próximo usuário) nem
+  // aviso de sessão expirada — a resposta original é devolvida como erro.
   if (response.status === 401 && !skipRefresh) {
+    if (getSessionEpoch() !== startEpoch) return parseResponse<T>(response);
     try {
       await refreshOnce();
     } catch {
-      tokenStorage.clearTokens();
-      window.dispatchEvent(new CustomEvent('auth:session-expired'));
-      const expiredMsg =
-        getErrorMessageByCode('Auth_InvalidOrExpiredRefreshToken', getCurrentLanguage()) ??
-        'Sessão expirada. Faça login novamente.';
-      throw new ApiError(
-        expiredMsg,
-        401,
-        'Auth_InvalidOrExpiredRefreshToken',
-        'Refresh token is invalid or expired.'
-      );
+      if (getSessionEpoch() === startEpoch) notifySessionExpired(startEpoch);
+      throw sessionExpiredError();
     }
+    if (getSessionEpoch() !== startEpoch) throw sessionExpiredError();
 
     const retryHeaders = buildHeaders(body, headers);
     const retryResponse = await fetch(`${BASE_URL}${path}`, {
@@ -202,8 +227,7 @@ async function baseRequest<T>(path: string, options: RequestOptions = {}): Promi
     });
 
     if (retryResponse.status === 401) {
-      tokenStorage.clearTokens();
-      window.dispatchEvent(new CustomEvent('auth:session-expired'));
+      notifySessionExpired(startEpoch);
     }
 
     return parseResponse<T>(retryResponse);
@@ -423,6 +447,14 @@ export const httpClient = {
     });
   },
 
-  /** Expõe o refresh para uso explícito (ex: checkSession) */
+  /** Expõe o refresh para uso explícito (ex: checkSession, callback do Google) */
   refresh: refreshOnce,
+
+  /** Espera um refresh em voo terminar (com sucesso ou não); não inicia nenhum. */
+  settleRefresh: async (): Promise<void> => {
+    await refreshState?.promise.catch(() => {});
+  },
+
+  /** Headers exigidos em chamadas autenticadas por cookie (logout). */
+  csrfHeaders: (): Record<string, string> => ({ ...CSRF_HEADERS }),
 };

@@ -60,6 +60,8 @@ export const UserSummaryResponseSchema = z.object({
   callbyName: z.string(),
   profilePictureUrl: z.string().nullable().optional(),
   avatarSlug: z.string().nullable().optional(),
+  /** Fase 4: e-mail comprovado (link de verificação, reset concluído ou Google verificado). */
+  emailVerified: z.boolean(),
 });
 export type UserSummaryResponse = z.infer<typeof UserSummaryResponseSchema>;
 
@@ -75,6 +77,8 @@ export const UserProfileResponseSchema = z.object({
   avatarSlug: z.string().nullable().optional(),
   profile: ProfileResponseSchema.optional(),
   nests: z.array(UserNestResponseSchema).optional(),
+  /** Fase 4: e-mail comprovado (link de verificação, reset concluído ou Google verificado). */
+  emailVerified: z.boolean(),
 });
 export type UserProfileResponse = z.infer<typeof UserProfileResponseSchema>;
 

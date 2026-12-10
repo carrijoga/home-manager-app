@@ -30,22 +30,29 @@ export function getErrorMessageByCode(
   code: string,
   language: SupportedLanguage = 'pt-BR'
 ): string | undefined {
-  if (!code) return undefined;
+  if (typeof code !== 'string' || !code) return undefined;
 
   const targetDict = DICTIONARIES[language] ?? DICTIONARIES['pt-BR'];
-  if (targetDict && code in targetDict) {
-    return targetDict[code];
-  }
+  const own = lookupOwnMessage(targetDict, code);
+  if (own !== undefined) return own;
 
   // Fallback para pt-BR caso o idioma atual não tenha o código
   if (language !== 'pt-BR') {
-    const fallbackDict = DICTIONARIES['pt-BR'];
-    if (fallbackDict && code in fallbackDict) {
-      return fallbackDict[code];
-    }
+    return lookupOwnMessage(DICTIONARIES['pt-BR'], code);
   }
 
   return undefined;
+}
+
+/**
+ * Só propriedades próprias com valor string: códigos vindos de fora (ex.: `?authError=`) como
+ * `__proto__`, `toString` ou `constructor` não podem devolver membros do protótipo.
+ * (Equivalente a `Object.hasOwn`, que não está na lib ES2020 do tsconfig.)
+ */
+function lookupOwnMessage(dict: ErrorDictionary | undefined, code: string): string | undefined {
+  if (!dict || !Object.prototype.hasOwnProperty.call(dict, code)) return undefined;
+  const value = (dict as Record<string, unknown>)[code];
+  return typeof value === 'string' && value ? value : undefined;
 }
 
 /**

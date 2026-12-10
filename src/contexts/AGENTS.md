@@ -22,4 +22,5 @@ Feature data (tasks, shopping, finances, notices…) is **not** in `AppContext`;
 - Keep contexts separate (theme, loading, notifications, onboarding are separate to avoid re-rendering the whole tree). Do not merge them into `AppContext`.
 - Add to `AppContext` only state that is truly global; pair async data with a loading flag so consumers can render skeletons instead of blocking the page.
 - On nest change, data from the previous nest must not leak into the new one (root `AGENTS.md` §3).
+- On logout or user change (`user?.id`), `NotificationContext` and `OnboardingContext` reset their UI state (list, open center, welcome modal, active tour). The notifications hub (`useNotificationRealtime`) is mounted once, in `NotificationContext`, keyed by the user id (checked by `npm run test:client-isolation`).
 - Changing `AppContext`'s shape or session/auth flow is **Complexa/Crítica** (root §9).

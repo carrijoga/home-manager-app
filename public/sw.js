@@ -1,5 +1,38 @@
-const CACHE_NAME = 'ninho-v5';
-const RUNTIME_CACHE = 'ninho-runtime-v5';
+// v6: caches anteriores podiam conter navegações com `?token=` (reset/verificação/convite) e são
+// apagados no activate (todo cache que não seja exatamente estes dois nomes).
+const CACHE_NAME = 'ninho-v6';
+const RUNTIME_CACHE = 'ninho-runtime-v6';
+
+// Chave única sob a qual o app shell (index.html) é guardado para uso offline.
+const SHELL_CACHE_KEY = '/';
+
+// Rotas cujas URLs carregam segredos de uso único: nunca entram no Cache Storage.
+const SENSITIVE_PATH_PREFIXES = [
+  '/recovery-password',
+  '/reset-password',
+  '/verify-email',
+  '/invite',
+  '/auth/',
+];
+
+function isSensitivePath(pathname) {
+  const lower = pathname.toLowerCase();
+  return SENSITIVE_PATH_PREFIXES.some((prefix) => {
+    const base = prefix.replace(/\/$/, '');
+    return lower === base || lower.startsWith(`${base}/`);
+  });
+}
+
+/** Navegação que pode atualizar o app shell em cache: sem query, fora das rotas sensíveis. */
+function isCacheableNavigation(url) {
+  return url.search === '' && !isSensitivePath(url.pathname);
+}
+
+/** Requisição (não navegação) da própria origem que pode ir para o runtime cache. */
+function isCacheableRequest(url) {
+  if (url.origin !== self.location.origin) return true;
+  return url.search === '' && !isSensitivePath(url.pathname);
+}
 
 // Assets estáticos essenciais para cache durante a instalação (PWA App Shell + Clima 3D)
 const PRECACHE_URLS = [
@@ -128,7 +161,7 @@ self.addEventListener('fetch', (event) => {
             return cachedResponse;
           }
           return fetch(request).then((response) => {
-            if (response.status === 200) {
+            if (response.status === 200 && isCacheableRequest(url)) {
               const responseClone = response.clone();
               caches.open(RUNTIME_CACHE).then((cache) => {
                 cache.put(request, responseClone);
@@ -154,25 +187,22 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first para navegação
+  // Network-first para navegação. O HTML de qualquer rota da SPA é o mesmo index.html: ele é
+  // guardado só sob SHELL_CACHE_KEY, e só a partir de navegações sem query e fora das rotas
+  // sensíveis — a URL de uma navegação (ex.: `/recovery-password?token=…`) nunca vira chave de cache.
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const responseClone = response.clone();
-          caches.open(RUNTIME_CACHE).then((cache) => {
-            cache.put(request, responseClone);
-          });
+          if (response.ok && isCacheableNavigation(url)) {
+            const responseClone = response.clone();
+            caches.open(RUNTIME_CACHE).then((cache) => {
+              cache.put(SHELL_CACHE_KEY, responseClone);
+            });
+          }
           return response;
         })
-        .catch(() => {
-          return caches.match(request).then((cachedResponse) => {
-            if (cachedResponse) {
-              return cachedResponse;
-            }
-            return caches.match('/');
-          });
-        })
+        .catch(() => caches.match(SHELL_CACHE_KEY))
     );
     return;
   }
@@ -181,7 +211,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(request)
       .then((response) => {
-        if (response.status === 200) {
+        if (response.status === 200 && isCacheableRequest(url)) {
           const responseClone = response.clone();
           caches.open(RUNTIME_CACHE).then((cache) => {
             cache.put(request, responseClone);

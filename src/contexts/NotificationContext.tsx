@@ -35,6 +35,14 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   const closeCenter = useCallback(() => setIsCenterOpen(false), []);
   const toggleCenter = useCallback(() => setIsCenterOpen((prev) => !prev), []);
 
+  // Isolamento entre usuários: sem usuário ou com outro usuário, nada do anterior permanece
+  // (lista, central aberta). Roda antes do carregamento abaixo.
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    setNotifications([]);
+    setIsCenterOpen(false);
+  }, [userId]);
+
   // ========== CARREGAMENTO INICIAL DE NOTIFICAÇÕES ==========
   useEffect(() => {
     if (!user) {
@@ -123,6 +131,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   // ========== SIGNALR REALTIME NOTIFICATIONS ==========
   useNotificationRealtime({
     enabled: Boolean(user) && DATA_MODE !== 'mock',
+    userKey: userId,
     onNotificationReceived: pushNotification,
   });
 

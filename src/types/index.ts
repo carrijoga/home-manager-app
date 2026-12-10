@@ -131,6 +131,11 @@ export interface AppUser {
   profilePictureUrl?: string | null;
   nests?: AppUserNest[];
   notifications?: AppNotification[];
+  /**
+   * E-mail comprovado (Fase 4). `undefined` quando a API ainda não informa o campo: a UI não deve
+   * tratar como "não verificado" nesse caso.
+   */
+  emailVerified?: boolean;
 }
 
 /** Clima atual apresentado no dashboard */
@@ -289,6 +294,7 @@ export function userProfileToAppUser(profile: {
   email: string;
   profilePictureUrl?: string | null;
   avatarSlug?: string | null;
+  emailVerified?: boolean;
   nests?: Array<{
     nestId: string;
     name: string;
@@ -315,6 +321,7 @@ export function userProfileToAppUser(profile: {
     profilePictureUrl: profile.profilePictureUrl ?? undefined,
     avatarSlug: profile.avatarSlug ?? undefined,
     avatar: resolveUserAvatar(profile.profilePictureUrl, profile.avatarSlug),
+    emailVerified: typeof profile.emailVerified === 'boolean' ? profile.emailVerified : undefined,
     nests: (profile.nests ?? []).map((n) => ({
       nestId: n.nestId,
       name: n.name,

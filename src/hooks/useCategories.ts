@@ -10,6 +10,7 @@ import type {
   UpdateCategoryRequest,
 } from '@/schemas/category';
 import * as categoryService from '@/services/categoryService';
+import { registerClientStateReset } from '@/services/clientState';
 
 // ── Cache de módulo ───────────────────────────────────────────────────────────
 // Chave `${nestId}:${scope}`. Várias instâncias do hook (página + pickers) leem
@@ -90,6 +91,9 @@ export function clearCategoryCache(): void {
   cache.clear();
   keys.forEach((key) => notify(key));
 }
+
+// Logout, sessão expirada e troca de usuário limpam o cache inteiro (resetClientState).
+registerClientStateReset('categoryCache', clearCategoryCache);
 
 // ── Hook ──────────────────────────────────────────────────────────────────────
 

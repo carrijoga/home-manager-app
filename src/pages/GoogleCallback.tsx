@@ -1,48 +1,42 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import Logo from '@/components/common/Logo';
 import { Card } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
 import { useApp } from '@/contexts/AppContext';
+import { useTranslation } from '@/hooks/useTranslation';
 import { getPendingInviteCode, getPendingInviteToken } from '@/lib/pendingInvite';
-import { loginWithGoogle } from '@/services/authService';
+import { toSafeLocalPath } from '@/lib/safeRedirect';
+import { readQueryParam, stripQueryParams } from '@/lib/urlSecrets';
+import { completeGoogleLogin } from '@/services/authService';
 
+/**
+ * Volta do login com Google conduzido pelo backend (`GET /api/auth/google/callback` → 302 para cá).
+ * Nenhum token vem na URL: o backend já emitiu o cookie HttpOnly de refresh, então a sessão é obtida
+ * por `POST /api/auth/refresh`. Falhas do backend vão direto para `/login?authError=<código>`.
+ */
 export const GoogleCallback = () => {
   const navigate = useNavigate();
-  const { loadUserProfile } = useApp();
-  const [searchParams] = useSearchParams();
+  const { t } = useTranslation();
+  const { loadUserProfile, clearUser } = useApp();
   const [status, setStatus] = useState<'loading' | 'error'>('loading');
   const [errorMessage, setErrorMessage] = useState<string>('');
+  // Lido uma vez e já validado: só caminho local, senão /dashboard.
+  const [returnUrl] = useState(() => toSafeLocalPath(readQueryParam('returnUrl')));
+  const started = useRef(false);
 
   useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    stripQueryParams(['returnUrl']);
+
     const handleCallback = async () => {
-      const code = searchParams.get('code');
-      const error = searchParams.get('error');
-
-      if (error) {
-        setStatus('error');
-        setErrorMessage('Autenticação cancelada ou negada pelo Google.');
-        toast.error('Autenticação cancelada');
-        setTimeout(() => navigate('/login', { replace: true }), 3000);
-        return;
-      }
-
-      if (!code) {
-        setStatus('error');
-        setErrorMessage('Código de autorização não encontrado.');
-        toast.error('Erro na autenticação');
-        setTimeout(() => navigate('/login', { replace: true }), 3000);
-        return;
-      }
-
       try {
-        const response = await loginWithGoogle(code);
+        await completeGoogleLogin();
         await loadUserProfile();
-        toast.success(
-          (response as { message?: string }).message || 'Login com Google realizado com sucesso!'
-        );
+        toast.success(t('auth.googleCallbackSuccess'));
         const pendingInviteCode = getPendingInviteCode();
         if (pendingInviteCode) {
           navigate(`/invite?code=${encodeURIComponent(pendingInviteCode)}`, { replace: true });
@@ -53,10 +47,13 @@ export const GoogleCallback = () => {
           navigate('/invite', { replace: true });
           return;
         }
-        navigate('/dashboard', { replace: true });
+        navigate(returnUrl, { replace: true });
       } catch (err) {
+        // Sessão parcial (refresh ok, perfil falhou) não pode sobrar: zera tudo antes de voltar ao
+        // login. O convite pendente aberto nesta aba continua (a pessoa vai tentar entrar de novo).
+        clearUser({ keepPendingInvite: true });
         const message =
-          err instanceof Error ? err.message : 'Não foi possível completar o login com Google.';
+          err instanceof Error && err.message ? err.message : t('auth.googleErrorFallback');
         setStatus('error');
         setErrorMessage(message);
         toast.error(message);
@@ -65,7 +62,8 @@ export const GoogleCallback = () => {
     };
 
     handleCallback();
-  }, [searchParams, navigate, loadUserProfile]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navigate, loadUserProfile, returnUrl, t]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-indigo-50 via-purple-50 to-cyan-50 p-4 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900">
@@ -80,10 +78,10 @@ export const GoogleCallback = () => {
               <div className="flex flex-col items-center gap-4">
                 <Spinner className="h-12 w-12 text-indigo-600" />
                 <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
-                  Autenticando com Google...
+                  {t('auth.googleCallbackTitle')}
                 </h2>
                 <p className="text-center text-sm text-gray-600 dark:text-gray-400">
-                  Aguarde enquanto processamos sua autenticação.
+                  {t('auth.googleCallbackSubtitle')}
                 </p>
               </div>
             </>
@@ -106,12 +104,12 @@ export const GoogleCallback = () => {
                   </svg>
                 </div>
                 <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
-                  Erro na Autenticação
+                  {t('auth.googleCallbackErrorTitle')}
                 </h2>
                 <p className="text-center text-sm text-gray-600 dark:text-gray-400">
                   {errorMessage}
                 </p>
-                <p className="text-xs text-muted-foreground">Redirecionando para o login...</p>
+                <p className="text-xs text-muted-foreground">{t('auth.redirectingToLogin')}</p>
               </div>
             </>
           )}

@@ -124,11 +124,15 @@ export const MobileBottomNav: FC = () => {
     setMoreMenuOpen(false);
   };
 
+  // Mesmo se o POST /logout falhar, a sessão local termina e o usuário vai para o login.
   const handleLogout = async () => {
     setMoreMenuOpen(false);
-    await authService.logout();
-    clearUser();
-    navigate('/login');
+    try {
+      await authService.logout();
+    } finally {
+      clearUser();
+      navigate('/login');
+    }
   };
 
   const getInitials = (name?: string | null) => {

@@ -71,6 +71,34 @@ for (const [lang, dict] of Object.entries(dictionaries)) {
   }
 }
 
+// 2b. Códigos do contrato da Fase 4 (auth) — exigidos mesmo antes de a API publicá-los no enum.
+// Fonte: ninhoapp-api/Docs/SECURITY-REMEDIATION-PLAN-AUTH.md §3.
+const PHASE4_AUTH_CODES = [
+  'Auth_CsrfValidationFailed',
+  'Auth_EmailVerificationTokenInvalid',
+  'Password_TooShort',
+  'Password_TooLong',
+  'Password_TooCommon',
+  'Password_ContainsPersonalInfo',
+  'Security_ResetQueryNotAccepted',
+  'User_Google_EmailNotVerified',
+  'User_Google_AccountLinkRequiresVerification',
+  'User_Google_SubjectMismatch',
+  'Nest_InviteRequiresVerifiedEmail',
+];
+for (const [lang, dict] of Object.entries(dictionaries)) {
+  const missing = PHASE4_AUTH_CODES.filter((code) => {
+    const val = (dict as Record<string, string>)[code];
+    return !val || typeof val !== 'string' || val.trim() === '';
+  });
+  if (missing.length > 0) {
+    console.error(`[FALHA] ${lang}: faltam códigos da Fase 4:`, missing);
+    failureCount += missing.length;
+  } else {
+    console.log(`[PASS] ${lang}: ${PHASE4_AUTH_CODES.length} códigos da Fase 4 (auth) traduzidos.`);
+  }
+}
+
 // 3. Teste de tradução por código
 console.log('\n2. Testando resolução de tradução por código estável:');
 const sampleCode = 'ShoppingList_NotFound';
@@ -155,7 +183,7 @@ if (resolvedDuck !== 'Conta bancária não encontrada.') {
 // Final
 if (failureCount === 0) {
   console.log('\n======================================================');
-  console.log(' TODOS OS 139 CÓDIGOS DE ERRO E CENÁRIOS FORAM VALIDADOS!');
+  console.log(` TODOS OS ${enumCodes.length} CÓDIGOS DE ERRO E CENÁRIOS FORAM VALIDADOS!`);
   console.log('======================================================\n');
   process.exit(0);
 } else {

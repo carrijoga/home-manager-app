@@ -14,12 +14,30 @@ import {
   Label,
   Separator,
 } from '@/components/ui';
+import { useApp } from '@/contexts/AppContext';
+import { useTranslation } from '@/hooks/useTranslation';
 import { type ChangePasswordData, changePasswordSchema } from '@/schemas/settingsSchemas';
+import * as authService from '@/services/authService';
 import * as settingsService from '@/services/settingsService';
 
 export function SegurancaPanel() {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const { user } = useApp();
+  const { t } = useTranslation();
+
+  const handleResendVerification = async () => {
+    setIsResending(true);
+    try {
+      await authService.resendVerificationEmail();
+      toast.success(t('auth.verificationResent'));
+    } catch (err) {
+      toast.error(authService.resendVerificationErrorMessage(err, t('auth.verificationResendError')));
+    } finally {
+      setIsResending(false);
+    }
+  };
 
   const {
     register,
@@ -63,6 +81,31 @@ export function SegurancaPanel() {
         <h2 className="mt-1 text-lg font-semibold text-foreground">Proteção da sua conta</h2>
         <p className="mt-1 text-sm text-muted-foreground">Gerencie sua senha e acesso ao Ninho.</p>
       </div>
+
+      {user?.emailVerified === false && (
+        <section
+          aria-labelledby="email-verification-title"
+          className="space-y-3 rounded-2xl border border-amber-500/40 bg-amber-500/5 p-5 shadow-2xs"
+        >
+          <div>
+            <h3 id="email-verification-title" className="text-sm font-semibold text-foreground">
+              {t('auth.emailNotVerifiedTitle')}
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              {t('auth.emailNotVerifiedDescription', { email: user.email })}
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-xl"
+            onClick={handleResendVerification}
+            disabled={isResending}
+          >
+            {isResending ? t('auth.resendingVerification') : t('auth.resendVerification')}
+          </Button>
+        </section>
+      )}
 
       <section className="space-y-4 rounded-2xl border border-border/50 bg-card p-5 shadow-2xs">
         <div className="flex items-center justify-between">

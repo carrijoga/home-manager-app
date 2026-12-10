@@ -2,7 +2,8 @@ import * as signalR from '@microsoft/signalr';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 
-import { tokenStorage } from '@/services/api/httpClient';
+import { getFreshAccessToken } from '@/services/api/httpClient';
+import { trackHubConnection } from '@/services/api/hubConnections';
 
 export interface SignalRHandle {
   connectionRef: React.MutableRefObject<signalR.HubConnection | null>;
@@ -18,7 +19,9 @@ export function useSignalR(url: string | null): SignalRHandle {
 
     const connection = new signalR.HubConnectionBuilder()
       .withUrl(url, {
-        accessTokenFactory: () => tokenStorage.getAccessToken() ?? '',
+        // Assíncrono: renova o token em memória se faltar ou vencer em < 60 s. Chamado a cada
+        // (re)conexão, então uma reconexão após refresh usa o token novo.
+        accessTokenFactory: getFreshAccessToken,
         withCredentials: true,
       })
       .withAutomaticReconnect()
@@ -28,6 +31,7 @@ export function useSignalR(url: string | null): SignalRHandle {
       .build();
 
     connectionRef.current = connection;
+    const untrack = trackHubConnection(connection);
 
     connection.onreconnected(() => setIsConnected(true));
     connection.onreconnecting(() => setIsConnected(false));
@@ -43,6 +47,7 @@ export function useSignalR(url: string | null): SignalRHandle {
       });
 
     return () => {
+      untrack();
       connection.stop().catch(() => {});
       connectionRef.current = null;
       setIsConnected(false);

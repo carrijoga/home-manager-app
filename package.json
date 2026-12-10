@@ -25,6 +25,9 @@
     "test:task-parts": "npx tsx scripts/test-task-parts.ts",
     "test:task-categories": "npx tsx scripts/test-task-categories.ts",
     "test:nest-invites": "npx tsx scripts/test-nest-invites.ts",
+    "test:auth-session": "npx tsx scripts/test-auth-session.ts",
+    "test:sw": "npx tsx scripts/test-service-worker.ts",
+    "test:client-isolation": "npx tsx scripts/test-client-isolation.tsx",
     "icons:generate": "node scripts/generate-icons.js",
     "convert:webp": "node scripts/convert-webp.js"
   },

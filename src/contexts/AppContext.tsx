@@ -1,3 +1,6 @@
+// Importado também para registrar a limpeza do cache de categorias em resetClientState.
+import '@/hooks/useCategories';
+
 import {
   createContext,
   useCallback,
@@ -9,12 +12,16 @@ import {
 } from 'react';
 import { toast } from 'sonner';
 
-import { clearCategoryCache } from '@/hooks/useCategories';
-import { useNotificationRealtime } from '@/hooks/useNotificationRealtime';
-import { apiLocaleToLanguage, setCurrentLanguage } from '@/i18n';
-import { clearPendingInvite } from '@/lib/pendingInvite';
+import {
+  apiLocaleToLanguage,
+  getCurrentLanguage,
+  getErrorMessageByCode,
+  setCurrentLanguage,
+} from '@/i18n';
+import { SESSION_EXPIRED_EVENT } from '@/services/api/authSession';
 import { DATA_MODE } from '@/services/api/config';
 import * as authService from '@/services/authService';
+import { resetClientState, type ResetClientStateOptions } from '@/services/clientState';
 import * as nestService from '@/services/nestService';
 import * as notificationService from '@/services/notificationService';
 import * as userService from '@/services/userService';
@@ -34,7 +41,8 @@ interface AppContextValue {
   // User actions
   checkSession: () => Promise<void>;
   loadUserProfile: () => Promise<AppUser>;
-  clearUser: () => void;
+  /** Logout local. `keepPendingInvite` só para falha de login (ex.: callback do Google). */
+  clearUser: (options?: ResetClientStateOptions) => void;
   setActiveNestId: (id: string | null) => void;
   refreshNests: () => Promise<AppUserNest[]>;
 
@@ -71,12 +79,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [activeNestId, setActiveNestId] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const sessionCheckRef = useRef(false);
+  // Id do usuário exibido; usado para detectar troca de usuário e para o aviso de sessão expirada.
+  const currentUserIdRef = useRef<string | null>(null);
 
   // Helper to derive default nestId from an AppUser
   const deriveDefaultNestId = (appUser: AppUser): string | null => {
     const nests = appUser.nests ?? [];
     const defaultNest = nests.find((n) => n.isDefault) ?? nests[0];
     return defaultNest?.nestId ?? null;
+  };
+
+  // Aplica o usuário carregado. Se for outro usuário (login de outra conta sem logout), o nest ativo
+  // e as notificações do anterior não são reaproveitados.
+  const applyUser = (appUser: AppUser) => {
+    const sameUser = currentUserIdRef.current === appUser.id;
+    currentUserIdRef.current = appUser.id;
+    if (!sameUser) setNotifications([]);
+    setUser(appUser);
+    setActiveNestId((prev) => (sameUser ? (prev ?? deriveDefaultNestId(appUser)) : deriveDefaultNestId(appUser)));
   };
 
   // ========== NOTIFICATIONS ==========
@@ -163,11 +183,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  // ========== SIGNALR REALTIME NOTIFICATIONS ==========
-  useNotificationRealtime({
-    enabled: Boolean(user) && DATA_MODE !== 'mock',
-    onNotificationReceived: pushNotification,
-  });
+  // O hub de notificações em tempo real é montado uma única vez, no NotificationContext (chaveado
+  // pelo id do usuário). Aqui fica só a lista carregada por REST.
 
   // ========== USER PROFILE ==========
   const loadUserProfile = async (): Promise<AppUser> => {
@@ -182,11 +199,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setCurrentLanguage(lang);
       }
       const appUser = userProfileToAppUser(profileData);
-      setUser(appUser);
-      setActiveNestId((prev) => prev ?? deriveDefaultNestId(appUser));
+      applyUser(appUser);
       return appUser;
     } catch (error) {
-      console.error('Erro ao carregar perfil do usuário:', error);
+      if (import.meta.env.DEV) console.error('Erro ao carregar perfil do usuário:', error);
+      currentUserIdRef.current = null;
       setUser(null);
       throw error;
     } finally {
@@ -194,12 +211,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const clearUser = () => {
+  // Logout: zera o estado do cliente (token em memória, caches, SignalR, convite pendente) e o
+  // estado React do usuário. Idempotente: authService.logout() também chama resetClientState().
+  const clearUser = (options?: ResetClientStateOptions) => {
+    resetClientState(options);
+    currentUserIdRef.current = null;
     setUser(null);
     setActiveNestId(null);
-    clearCategoryCache();
-    // Logout paths: a pending invite token/code must not survive into the next account in this tab.
-    clearPendingInvite();
+    setNotifications([]);
   };
 
   const refreshNests = async (): Promise<AppUserNest[]> => {
@@ -269,14 +288,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       const hasSession = await authService.checkSession();
       if (!hasSession) {
+        currentUserIdRef.current = null;
         setUser(null);
         return;
       }
       const profileData = await authService.getUserProfile();
-      const appUser = userProfileToAppUser(profileData);
-      setUser(appUser);
-      setActiveNestId((prev) => prev ?? deriveDefaultNestId(appUser));
+      applyUser(userProfileToAppUser(profileData));
     } catch {
+      currentUserIdRef.current = null;
       setUser(null);
     } finally {
       setSessionChecked(true);
@@ -291,17 +310,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // ========== SESSION EXPIRY LISTENER ==========
   useEffect(() => {
+    // Disparado uma vez por sessão (authSession.notifySessionExpired) quando o refresh falha.
     const handleSessionExpired = () => {
-      clearPendingInvite();
-      authService.logout();
+      const hadUser = currentUserIdRef.current !== null;
+      // Sem chamar /logout aqui: o refresh já falhou, e um logout pendente cujo reset chegasse depois
+      // apagaria uma sessão nova aberta nesse meio-tempo.
+      resetClientState();
+      currentUserIdRef.current = null;
       setUser(null);
       setActiveNestId(null);
+      setNotifications([]);
       sessionCheckRef.current = false;
       setSessionChecked(true);
-      toast.error('Sessão expirada. Faça login novamente.');
+      if (hadUser) {
+        toast.error(
+          getErrorMessageByCode('Auth_InvalidOrExpiredRefreshToken', getCurrentLanguage()) ??
+            'Sessão expirada. Faça login novamente.'
+        );
+      }
     };
-    window.addEventListener('auth:session-expired', handleSessionExpired);
-    return () => window.removeEventListener('auth:session-expired', handleSessionExpired);
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
   }, []);
 
   // ========== MEMOIZED VALUE ==========

@@ -16,6 +16,8 @@ Helpers de baixo nível e módulos de configuração. Complementa o `AGENTS.md` 
 | `taskCategories.ts` | e.g. `toCategorySummary` | Task-category mapping (checked by `npm run test:task-categories`) |
 | `composeRefs.ts` | `useComposedRefs` | Merge multiple refs |
 | `preventDoubleClick.ts` | `initGlobalClickProtection` | Global double-submit protection |
+| `safeRedirect.ts` | `toSafeLocalPath`, `DEFAULT_AFTER_LOGIN_PATH` | Accepts only local SPA paths as redirect targets (validates the normalized path: rejects `//x`, `\\x`, `https://x`, encoded variants, `.`/`..` segments; blocklist is case-insensitive) |
+| `urlSecrets.ts` | `readQueryParam`, `stripQueryParams`, `captureUrlSecrets`, `getCapturedUrlToken` | One-time tokens: `main.tsx` calls `captureUrlSecrets` before React mounts (reset/verify `?token=` kept in memory, `/invite?token=` and legacy `?inviteToken=` moved to the pending invite) and strips them with `history.replaceState` |
 | `pendingInvite.ts` | `get/set/clearPendingInviteToken`, `get/set/clearPendingInviteCode`, `withoutParams`, `classifyInviteError` | Pending nest invite across the auth pages (`sessionStorage`, never in a URL) and code-based classification of accept/join errors (checked by `npm run test:nest-invites`) |
 
 Leia o arquivo para a lista exata de exports antes de usar; esta tabela é um mapa, não a fonte da verdade.

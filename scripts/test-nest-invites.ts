@@ -160,15 +160,41 @@ check('logout and session expiry clear the pending invite keys', () => {
   const clearFn = lib.slice(lib.indexOf('export function clearPendingInvite()'));
   assert.match(clearFn.slice(0, clearFn.indexOf('\n}')), /clearPendingInviteToken\(\);\s*clearPendingInviteCode\(\);/);
 
+  // Fase 4: logout/expiry go through resetClientState(), which clears the invite unless called
+  // with { keepPendingInvite: true } (only login and the Google callback do that).
+  const state = readSrc('src/services/clientState.ts');
+  const resetFn = state.slice(state.indexOf('export function resetClientState'));
+  assert.match(
+    resetFn.slice(0, resetFn.indexOf('\n}')),
+    /if \(!options\.keepPendingInvite\) clearPendingInvite\(\);/,
+    'resetClientState clears the invite by default'
+  );
+  // clearUser(options?) forwards its options; every logout call site calls clearUser() with none.
+  const clearsInvite = /clearPendingInvite\(\);|resetClientState\((options)?\);/;
+
   const auth = readSrc('src/services/authService.ts');
   const logout = auth.slice(auth.indexOf('export async function logout'));
-  assert.match(logout.slice(0, logout.indexOf('\n}')), /clearPendingInvite\(\);/, 'authService.logout');
+  assert.match(logout.slice(0, logout.indexOf('\n}')), clearsInvite, 'authService.logout');
+  assert.ok(!/keepPendingInvite/.test(logout.slice(0, logout.indexOf('\n}'))), 'logout must not keep the invite');
 
   const ctx = readSrc('src/contexts/AppContext.tsx');
-  const clearUser = ctx.slice(ctx.indexOf('const clearUser = () => {'));
-  assert.match(clearUser.slice(0, clearUser.indexOf('\n  };')), /clearPendingInvite\(\);/, 'clearUser');
+  const clearUser = ctx.slice(ctx.indexOf('const clearUser = ('));
+  assert.match(clearUser.slice(0, clearUser.indexOf('\n  };')), clearsInvite, 'clearUser');
   const expired = ctx.slice(ctx.indexOf('const handleSessionExpired = () => {'));
-  assert.match(expired.slice(0, expired.indexOf('\n    };')), /clearPendingInvite\(\);/, 'session expiry');
+  const expiredBody = expired.slice(0, expired.indexOf('\n    };'));
+  assert.match(expiredBody, clearsInvite, 'session expiry');
+  assert.ok(!/keepPendingInvite/.test(expiredBody), 'session expiry must not keep the invite');
+});
+
+check('unverified e-mail keeps the invite and offers resend (Nest_InviteRequiresVerifiedEmail)', () => {
+  assert.equal(
+    classifyInviteError({ code: 'Nest_InviteRequiresVerifiedEmail', status: 403 }),
+    'email_not_verified'
+  );
+  const src = readSrc('src/pages/InviteAccept.tsx');
+  const branch = src.slice(src.indexOf("case 'email_not_verified':"));
+  assert.ok(!branch.slice(0, branch.indexOf('return;')).includes('clearPending()'), 'invite must be kept');
+  assert.match(src, /authService\.resendVerificationEmail\(\)/);
 });
 
 check('switch account keeps the invite token on purpose (re-stored after logout)', () => {

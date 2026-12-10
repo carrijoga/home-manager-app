@@ -1,14 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AnimatePresence, motion } from 'framer-motion';
-import {
-  ArrowRight,
-  CheckCircle2,
-  HelpCircle,
-  Lock,
-  Mail,
-  User,
-  X,
-} from 'lucide-react';
+import { ArrowRight, CheckCircle2, HelpCircle, Lock, Mail, User, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -30,17 +22,36 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { useApp } from '@/contexts/AppContext';
-import { getPendingInviteCode, getPendingInviteToken, setPendingInviteToken, withoutParams } from '@/lib/pendingInvite';
+import { useTranslation } from '@/hooks/useTranslation';
+import { getCurrentLanguage, getErrorMessageByCode } from '@/i18n';
+import {
+  getPendingInviteCode,
+  getPendingInviteToken,
+  setPendingInviteToken,
+  withoutParams,
+} from '@/lib/pendingInvite';
+import { readQueryParam, stripQueryParams } from '@/lib/urlSecrets';
 import type { LoginRequest } from '@/schemas/auth';
 import { LoginRequestSchema, RequestPasswordRecoverySchema } from '@/schemas/auth';
 import { DATA_MODE } from '@/services/api/config';
-import { login as loginRequest, requestPasswordRecovery } from '@/services/authService';
+import {
+  buildGoogleLoginUrl,
+  getAuthProviders,
+  login as loginRequest,
+  requestPasswordRecovery,
+} from '@/services/authService';
+
+/** `?authError=<código>` vindo do callback do Google: só códigos conhecidos são exibidos (traduzidos). */
+function readAuthErrorMessage(): string | null {
+  const code = readQueryParam('authError');
+  if (!code) return null;
+  return /^[A-Za-z0-9_]{1,100}$/.test(code)
+    ? (getErrorMessageByCode(code, getCurrentLanguage()) ?? null)
+    : null;
+}
 
 // O Turnstile só é exigido contra a API real; o modo mock dispensa o captcha.
 const isApiMode = DATA_MODE === 'api';
-const GOOGLE_ENABLED = import.meta.env.VITE_GOOGLE_ENABLED !== 'false';
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-const GOOGLE_REDIRECT_URI = import.meta.env.VITE_GOOGLE_REDIRECT_URI;
 
 interface Slide {
   headline: string;
@@ -73,8 +84,15 @@ function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const { loadUserProfile } = useApp();
+  const { t } = useTranslation();
 
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  // Google só aparece se o backend o habilitou neste ambiente (GET /api/auth/providers).
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+  const [authError] = useState<string | null>(() => {
+    if (!readQueryParam('authError')) return null;
+    return readAuthErrorMessage() ?? t('auth.googleErrorFallback');
+  });
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [activeSlide, setActiveSlide] = useState(0);
@@ -103,6 +121,20 @@ function Login() {
       { replace: true }
     );
   }, [location.pathname, location.search, navigate]);
+
+  useEffect(() => {
+    stripQueryParams(['authError']);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getAuthProviders().then((providers) => {
+      if (active) setGoogleEnabled(providers.google);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Auto-rotate showcase slides every 7 seconds
   useEffect(() => {
@@ -162,23 +194,12 @@ function Login() {
     }
   };
 
+  // Navegação de topo para o backend, que conduz todo o OAuth. Convite pendente continua no
+  // sessionStorage e é retomado pelo GoogleCallback.
   const handleGoogleLogin = () => {
-    if (!GOOGLE_CLIENT_ID) {
-      toast.error('Google Client ID não configurado.');
-      return;
-    }
-
+    if (!googleEnabled) return;
     setIsGoogleLoading(true);
-
-    const googleAuthUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-    googleAuthUrl.searchParams.append('client_id', GOOGLE_CLIENT_ID);
-    googleAuthUrl.searchParams.append('redirect_uri', GOOGLE_REDIRECT_URI);
-    googleAuthUrl.searchParams.append('response_type', 'code');
-    googleAuthUrl.searchParams.append('scope', 'openid email profile');
-    googleAuthUrl.searchParams.append('access_type', 'offline');
-    googleAuthUrl.searchParams.append('prompt', 'consent');
-
-    window.location.href = googleAuthUrl.toString();
+    window.location.assign(buildGoogleLoginUrl('/dashboard'));
   };
 
   const handleQuickDemoFill = () => {
@@ -219,10 +240,9 @@ function Login() {
   const currentSlide = SLIDES[activeSlide];
 
   return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-muted/40 p-3 sm:p-4 lg:px-8 lg:py-4 xl:py-6 antialiased selection:bg-primary/20">
+    <div className="flex min-h-screen w-full items-center justify-center bg-muted/40 p-3 antialiased selection:bg-primary/20 sm:p-4 lg:px-8 lg:py-4 xl:py-6">
       {/* Main Split-Screen Container Card */}
-      <div className="grid min-h-0 w-full max-w-5xl overflow-hidden rounded-3xl border border-border/70 bg-card shadow-2xl lg:grid-cols-12 max-h-[min(640px,calc(100dvh-2rem))]">
-        
+      <div className="grid max-h-[min(640px,calc(100dvh-2rem))] min-h-0 w-full max-w-5xl overflow-hidden rounded-3xl border border-border/70 bg-card shadow-2xl lg:grid-cols-12">
         {/* Left Column: Visual Showcase & Brand Essence (Hidden on small mobile, 6 cols on lg) */}
         <div className="relative hidden flex-col justify-between overflow-hidden bg-neutral-900 p-6 sm:p-8 lg:col-span-6 lg:flex lg:p-8 xl:p-10">
           {/* Animated Background Image */}
@@ -245,16 +265,27 @@ function Login() {
           {/* Top Subtle Brand Watermark */}
           <div className="relative z-10 flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/25 bg-white/20 text-white backdrop-blur-md">
-              <svg viewBox="0 0 60 60" className="h-4.5 w-4.5 fill-none" xmlns="http://www.w3.org/2000/svg">
+              <svg
+                viewBox="0 0 60 60"
+                className="h-4.5 w-4.5 fill-none"
+                xmlns="http://www.w3.org/2000/svg"
+              >
                 <circle cx="30" cy="30" r="28" fill="#ffffff" fillOpacity="0.2" />
                 <ellipse cx="30" cy="36" rx="16" ry="7" fill="#f8fafc" />
                 <ellipse cx="26" cy="34" rx="3.5" ry="4.5" fill="#facc15" />
                 <ellipse cx="34" cy="34" rx="3.5" ry="4.5" fill="#facc15" />
                 <ellipse cx="30" cy="32" rx="3.5" ry="4.5" fill="#fef08a" />
-                <path d="M 15 28 Q 12 26 14 24" stroke="#4ade80" strokeWidth="2" strokeLinecap="round" />
+                <path
+                  d="M 15 28 Q 12 26 14 24"
+                  stroke="#4ade80"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
               </svg>
             </div>
-            <span className="font-display text-base font-semibold tracking-tight text-white">Ninho</span>
+            <span className="font-display text-base font-semibold tracking-tight text-white">
+              Ninho
+            </span>
           </div>
 
           {/* Bottom Editorial Content */}
@@ -284,9 +315,7 @@ function Login() {
                   type="button"
                   onClick={() => setActiveSlide(idx)}
                   className={`h-1 rounded-full transition-all duration-300 ${
-                    idx === activeSlide
-                      ? 'w-7 bg-white'
-                      : 'w-2.5 bg-white/40 hover:bg-white/70'
+                    idx === activeSlide ? 'w-7 bg-white' : 'w-2.5 bg-white/40 hover:bg-white/70'
                   }`}
                   aria-label={`Slide ${idx + 1}`}
                 />
@@ -311,53 +340,64 @@ function Login() {
               </p>
             </div>
 
+            {authError && (
+              <div
+                role="alert"
+                className="mb-3.5 rounded-lg bg-destructive/10 p-3 text-xs font-medium text-destructive"
+              >
+                {authError}
+              </div>
+            )}
+
             {/* Google OAuth Button */}
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleGoogleLogin}
-              disabled={!GOOGLE_ENABLED || isGoogleLoading || isSubmitting}
-              className="mb-3.5 h-10 w-full border-border bg-background text-sm font-medium text-foreground transition-colors hover:bg-muted active:scale-[0.99]"
-            >
-              {isGoogleLoading ? (
-                <div className="flex items-center justify-center gap-2">
-                  <Spinner className="h-4 w-4" />
-                  <span>Conectando...</span>
-                </div>
-              ) : (
-                <div className="flex items-center justify-center gap-2.5">
-                  <svg className="h-4 w-4" viewBox="0 0 24 24">
-                    <path
-                      fill="#4285F4"
-                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-                    />
-                    <path
-                      fill="#EA4335"
-                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                    />
-                  </svg>
-                  <span>Continuar com o Google</span>
-                </div>
-              )}
-            </Button>
+            {googleEnabled && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleGoogleLogin}
+                disabled={isGoogleLoading || isSubmitting}
+                className="mb-3.5 h-10 w-full border-border bg-background text-sm font-medium text-foreground transition-colors hover:bg-muted active:scale-[0.99]"
+              >
+                {isGoogleLoading ? (
+                  <div className="flex items-center justify-center gap-2">
+                    <Spinner className="h-4 w-4" />
+                    <span>{t('auth.googleConnecting')}</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-center gap-2.5">
+                    <svg className="h-4 w-4" viewBox="0 0 24 24">
+                      <path
+                        fill="#4285F4"
+                        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                      />
+                      <path
+                        fill="#34A853"
+                        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                      />
+                      <path
+                        fill="#FBBC05"
+                        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                      />
+                      <path
+                        fill="#EA4335"
+                        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                      />
+                    </svg>
+                    <span>{t('auth.googleContinue')}</span>
+                  </div>
+                )}
+              </Button>
+            )}
 
             {/* Divider */}
-            <div className="relative mb-3.5 flex items-center justify-center">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-border/80" />
+            {googleEnabled && (
+              <div className="relative mb-3.5 flex items-center justify-center">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-border/80" />
+                </div>
+                <div className="relative bg-card px-3 text-xs text-muted-foreground">ou</div>
               </div>
-              <div className="relative bg-card px-3 text-xs text-muted-foreground">
-                ou
-              </div>
-            </div>
+            )}
 
             {/* Login Form */}
             <form onSubmit={handleSubmit(onSubmit)} className="space-y-3" noValidate>
@@ -465,7 +505,9 @@ function Login() {
               {/* Submit CTA Button */}
               <Button
                 type="submit"
-                disabled={!isValid || isSubmitting || isGoogleLoading || (isApiMode && !turnstileToken)}
+                disabled={
+                  !isValid || isSubmitting || isGoogleLoading || (isApiMode && !turnstileToken)
+                }
                 className="mt-2 h-10 w-full text-sm font-semibold transition-opacity disabled:opacity-50"
               >
                 {isSubmitting ? (
@@ -506,12 +548,14 @@ function Login() {
             )}
           </div>
         </div>
-
       </div>
 
       {/* Password Recovery Modal Dialog */}
       <Dialog open={isRecoveryOpen} onOpenChange={setIsRecoveryOpen}>
-        <DialogContent hideBuiltinClose className="sm:max-w-md rounded-2xl border border-border/60 p-4 sm:p-5">
+        <DialogContent
+          hideBuiltinClose
+          className="rounded-2xl border border-border/60 p-4 sm:max-w-md sm:p-5"
+        >
           <DialogHeader className="flex flex-row items-start justify-between space-y-0">
             <div>
               <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
@@ -567,7 +611,7 @@ function Login() {
                     placeholder="seu.email@exemplo.com"
                     value={recoveryEmail}
                     onChange={(e) => setRecoveryEmail(e.target.value)}
-                    className="h-9 pl-9 text-xs bg-muted/30 border-border/40 rounded-xl"
+                    className="h-9 rounded-xl border-border/40 bg-muted/30 pl-9 text-xs"
                     required
                   />
                 </div>

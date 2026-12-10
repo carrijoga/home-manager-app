@@ -31,9 +31,22 @@ Follow the error/fallback handling of the closest existing service (e.g. `taskSe
 |---|---|
 | `api/config.ts` | `ENVIRONMENT`, `DATA_MODE`, `API_BASE_URL` (`VITE_API_URL`, default `''` = relative URLs through the Vite dev proxy) |
 | `api/endpoints.ts` | `ENDPOINTS` — every API route and hub URL. No inline URLs elsewhere |
-| `api/httpClient.ts` | `httpClient`, `ApiError`, `tokenStorage` |
+| `api/httpClient.ts` | `httpClient`, `ApiError`, `getFreshAccessToken`, `storeAuthTokenResponse`, `CSRF_HEADER` |
+| `api/authSession.ts` | In-memory session: access token + expiry, epoch, legacy-key removal, `notifySessionExpired` (once) |
+| `api/hubConnections.ts` | Registry of open SignalR connections (`trackHubConnection`, `stopAllHubConnections`) |
+| `api/config.ts` | Reads `import.meta.env`; outside Vite (tsx test scripts only) falls back to `globalThis.__NINHO_TEST_ENV__` |
+| `clientState.ts` | `resetClientState()` and `registerClientStateReset(name, fn)` for module caches |
 
-`httpClient`: `credentials: 'include'`; single shared refresh promise on 401 via `/api/auth/refresh`; 10 s `AbortController` timeout; `ApiError` with status, status text and backend payload. It also keeps tokens in `localStorage` via `tokenStorage` and sends `Authorization: Bearer` — changing auth/token handling is **Crítica** (root §9, §12).
+`httpClient`: `credentials: 'include'`; `Authorization: Bearer` from the **in-memory** session (`api/authSession.ts`) — no token is ever written to `localStorage`/`sessionStorage`; single shared refresh promise on 401 via `POST /api/auth/refresh` (no body, header `X-Ninho-CSRF: 1`, cookie only); one retry, no refresh loop — a failed refresh calls `notifySessionExpired()` (one `auth:session-expired` event per session); 10 s timeout; `ApiError` with status, status text and backend payload. Changing auth/token handling is **Crítica** (root §9, §12). Contract: `../ninhoapp-api/Docs/SECURITY-REMEDIATION-PLAN-AUTH.md`.
+
+### Session lifecycle
+
+- Page load: `authService.checkSession()` removes legacy `ninho_*` token keys and restores the session with a refresh (no cookie → anonymous, not "expired").
+- Login / Google callback: `resetClientState({ keepPendingInvite: true })`, then store `{ accessToken, accessTokenExpiresAtUtc }` in memory. A `refreshToken` in a response body is ignored.
+- Logout clears the in-memory token **before** `POST /api/auth/logout` (no body, CSRF header) and calls `resetClientState()` in `finally`; a failed POST is absorbed (the local session ends anyway). Session expiry and user switch also call `resetClientState()`: clears the in-memory token (and invalidates in-flight refreshes by epoch), stops SignalR connections, runs registered module-cache resets (e.g. `clearCategoryCache`), removes personal `localStorage` data (`ninho-weather-preferences`, `ninho-notification-preferences`, every `ninho_onboarding_*`) and the pending invite.
+- Session epoch: the shared refresh promise is bound to the epoch it started in (never reused after a reset). `baseRequest` and `getFreshAccessToken` capture the epoch at start; if it changed (logout/user switch) there is no refresh, no retry (which would carry the next user's Bearer) and no session-expired event.
+- A new module-level cache holding user/nest data must register its reset with `registerClientStateReset`.
+- SignalR `accessTokenFactory` is `getFreshAccessToken` (renews when the token is missing or expires in < 60 s); hooks register connections with `trackHubConnection`.
 
 ## Services
 

@@ -13,8 +13,11 @@ export const ENDPOINTS = {
     login: '/api/auth/login',
     refresh: '/api/auth/refresh',
     logout: '/api/auth/logout',
+    /** Navegação de topo (não é fetch): o backend conduz todo o OAuth e volta para /auth/google/callback. */
     google: '/api/auth/google',
-    googleCallback: '/api/auth/google/callback',
+    providers: '/api/auth/providers',
+    emailVerify: '/api/auth/email/verify',
+    emailResend: '/api/auth/email/resend',
   },
 
   // Usuário

@@ -166,6 +166,26 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Authenticated but not a platform administrator (PlatformAdmin:UserIds)",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -4158,7 +4178,8 @@
         "tags": [
           "Nest"
         ],
-        "summary": "Lists all members of the specified nest.",
+        "summary": "Lists all members of the specified nest. The caller must be a member of nestId.",
+        "description": "Skips `NestValidationMiddleware` because the nest comes from the route (the screen can list a nest other\r\nthan the active `X-Nest-Id`); membership is enforced by the handler. A nonexistent nest and a nest the\r\ncaller does not belong to return the same 404 (`Nest_NotFound`).",
         "parameters": [
           {
             "name": "nestId",
@@ -4200,22 +4221,22 @@
               }
             }
           },
-          "400": {
-            "description": "Bad Request",
+          "404": {
+            "description": "Not Found",
             "content": {
               "text/plain": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "text/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -4643,36 +4664,27 @@
         },
         "responses": {
           "200": {
-            "description": "Returns the list of financial transactions",
+            "description": "Returns the page of financial transactions",
             "content": {
               "text/plain": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/FinancialTransactionResponse"
-                  }
+                  "$ref": "#/components/schemas/FinancialTransactionPagedResponse"
                 }
               },
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/FinancialTransactionResponse"
-                  }
+                  "$ref": "#/components/schemas/FinancialTransactionPagedResponse"
                 }
               },
               "text/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/FinancialTransactionResponse"
-                  }
+                  "$ref": "#/components/schemas/FinancialTransactionPagedResponse"
                 }
               }
             }
           },
           "400": {
-            "description": "Invalid filter or request error",
+            "description": "Invalid filter (page &lt; 1 or page size outside 1–1000) or request error",
             "content": {
               "text/plain": {
                 "schema": {
@@ -6199,7 +6211,7 @@
         "tags": [
           "Auth"
         ],
-        "summary": "Logs out the currently authenticated user and invalidates the session",
+        "summary": "Logs out the current device: revokes its refresh token session and clears the auth cookies",
         "responses": {
           "200": {
             "description": "User logged out successfully"
@@ -6375,6 +6387,46 @@
         "responses": {
           "200": {
             "description": "Returns the total user count"
+          },
+          "401": {
+            "description": "Not authenticated",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated but not a platform administrator",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -7322,6 +7374,7 @@
           "financialTransactionId",
           "description",
           "value",
+          "remainingValue",
           "dueDate",
           "isOverdue"
         ],
@@ -7335,6 +7388,14 @@
             "type": "string"
           },
           "value": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "remainingValue": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
             "type": [
               "number",
@@ -7427,6 +7488,30 @@
             "format": "int32"
           },
           "rateTasks": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ErrorResponse": {
+        "required": [
+          "code",
+          "message",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "status": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "integer",
@@ -7585,6 +7670,47 @@
               "null",
               "boolean"
             ]
+          }
+        }
+      },
+      "FinancialTransactionPagedResponse": {
+        "required": [
+          "items",
+          "totalCount",
+          "page",
+          "pageSize"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinancialTransactionResponse"
+            }
+          },
+          "totalCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "page": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageSize": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },

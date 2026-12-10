@@ -6304,17 +6304,47 @@
         }
       }
     },
+    "/api/auth/providers": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Lists the external sign-in providers enabled on this environment (the Web shows the Google button only when true).",
+        "responses": {
+          "200": {
+            "description": "`{ \"google\": bool }`",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthProvidersResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthProvidersResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthProvidersResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/google": {
       "get": {
         "tags": [
           "Auth"
         ],
-        "summary": "Initiates Google OAuth authentication",
+        "summary": "Initiates Google OAuth authentication (browser navigation, not XHR).",
         "parameters": [
           {
             "name": "returnUrl",
             "in": "query",
-            "description": "The URL to redirect to after successful authentication",
+            "description": "Local path of the Web app to return to; anything else becomes \"/\".",
             "schema": {
               "type": "string",
               "default": "/"
@@ -6324,6 +6354,26 @@
         "responses": {
           "302": {
             "description": "Redirects to Google authentication"
+          },
+          "404": {
+            "description": "Google sign-in is disabled on this environment",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
           }
         }
       }
@@ -6333,58 +6383,96 @@
         "tags": [
           "Auth"
         ],
-        "summary": "Handles the Google OAuth callback after authentication",
-        "parameters": [
-          {
-            "name": "returnUrl",
-            "in": "query",
-            "description": "The URL to redirect to after successful authentication",
-            "schema": {
-              "type": "string",
-              "default": "/"
-            }
-          }
-        ],
+        "summary": "Completes the Google sign-in: reads the external cookie, applies the account-linking rules, issues the\r\nrefresh-token cookie and sends the browser back to the Web, which then calls `/refresh` for an access token.",
         "responses": {
           "302": {
-            "description": "Redirects to the frontend application",
+            "description": "Success: `{Frontend:Url}/auth/google/callback?returnUrl=&lt;local path&gt;`.\r\nFailure: `{Frontend:Url}/login?authError=&lt;ErrorCode&gt;`."
+          },
+          "404": {
+            "description": "Google sign-in is disabled on this environment",
             "content": {
               "text/plain": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               },
               "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               },
               "text/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/email/verify": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Verifies the account e-mail with the token from the verification link.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyEmailRequest"
               }
             }
           },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "E-mail verified"
+          },
           "400": {
-            "description": "Google authentication failed",
+            "description": "`Auth_EmailVerificationTokenInvalid` (unknown, expired, used, or the e-mail changed)",
             "content": {
               "text/plain": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "text/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/auth/email/resend": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Sends a new verification link to the authenticated user (previous links stop working). No-op when already verified.",
+        "responses": {
+          "200": {
+            "description": "Link sent, or the e-mail was already verified"
           }
         }
       }
@@ -6394,10 +6482,10 @@
         "tags": [
           "Auth"
         ],
-        "summary": "Refreshes the authentication token using the refresh token stored in cookies",
+        "summary": "Exchanges the refresh-token cookie for a new access token (the refresh token rotates; reuse revokes the session).",
         "responses": {
           "200": {
-            "description": "Returns the new authentication token",
+            "description": "Token refreshed successfully",
             "content": {
               "text/plain": {
                 "schema": {
@@ -6417,21 +6505,41 @@
             }
           },
           "401": {
-            "description": "Refresh token is invalid or expired",
+            "description": "`Auth_InvalidOrExpiredRefreshToken` / `Auth_RefreshTokenIsMissing`",
             "content": {
               "text/plain": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "text/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`Auth_CsrfValidationFailed`",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -6444,10 +6552,30 @@
         "tags": [
           "Auth"
         ],
-        "summary": "Logs out the current device: revokes its refresh token session and clears the auth cookies",
+        "summary": "Logs out: revokes the session of the refresh-token cookie and deletes the auth cookies.",
         "responses": {
           "200": {
             "description": "User logged out successfully"
+          },
+          "403": {
+            "description": "`Auth_CsrfValidationFailed`",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -6704,24 +6832,27 @@
           "Security"
         ],
         "summary": "Resets the user's password using the provided reset token and new password.",
-        "parameters": [
-          {
-            "name": "token",
-            "in": "query",
-            "description": "The password reset token associated with the user.",
-            "schema": {
-              "type": "string"
+        "requestBody": {
+          "description": "JSON body `{ token, newPassword }`. The query string is never read: a request carrying\r\n    `token` or `newPassword` in the query gets 400 `Security_ResetQueryNotAccepted` (S-11).",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
             }
           },
-          {
-            "name": "newPassword",
-            "in": "query",
-            "description": "The new password to set for the user.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "An IActionResult indicating the result of the password reset operation."
@@ -6828,14 +6959,27 @@
       "AttachmentOwnerType": {
         "type": "integer"
       },
+      "AuthProvidersResponse": {
+        "required": [
+          "google"
+        ],
+        "type": "object",
+        "properties": {
+          "google": {
+            "type": "boolean"
+          }
+        },
+        "description": "External sign-in providers enabled on this environment (`GET /api/auth/providers`)."
+      },
       "AuthTokenResponse": {
         "type": "object",
         "properties": {
           "accessToken": {
             "type": "string"
           },
-          "refreshToken": {
-            "type": "string"
+          "accessTokenExpiresAtUtc": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -8752,6 +8896,21 @@
           }
         }
       },
+      "ResetPasswordRequest": {
+        "required": [
+          "token",
+          "newPassword"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "newPassword": {
+            "type": "string"
+          }
+        }
+      },
       "ShoppingItemResponse": {
         "required": [
           "name"
@@ -9766,6 +9925,9 @@
           "email": {
             "type": "string"
           },
+          "emailVerified": {
+            "type": "boolean"
+          },
           "profilePictureUrl": {
             "type": "string"
           },
@@ -9805,6 +9967,9 @@
           "email": {
             "type": "string"
           },
+          "emailVerified": {
+            "type": "boolean"
+          },
           "callbyName": {
             "type": "string"
           },
@@ -9816,6 +9981,17 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "VerifyEmailRequest": {
+        "required": [
+          "token"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
           }
         }
       }

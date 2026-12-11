@@ -11,6 +11,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import * as signalR from '@microsoft/signalr';
+import ts from 'typescript';
+
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel: string) => fs.readFileSync(path.join(rootDir, rel), 'utf8').replace(/\r\n/g, '\n');
 
@@ -104,6 +107,11 @@ globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => 
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 const isoIn = (ms: number) => new Date(Date.now() + ms).toISOString();
+const makeJwt = (payload: Record<string, unknown>) => {
+  const h = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  const p = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  return `${h}.${p}.sig`;
+};
 const refreshCalls = () => calls.filter((c) => c.url.endsWith('/api/auth/refresh'));
 const deferred = () => {
   let resolve!: (r: Response) => void;
@@ -122,10 +130,17 @@ const urlSecrets = await import('@/lib/urlSecrets');
 const { readQueryParam, stripQueryParams } = urlSecrets;
 const authService = await import('@/services/authService');
 const { getErrorMessageByCode } = await import('@/i18n/errors');
+const { translateUiKey } = await import('@/i18n/locales');
 const pendingInvite = await import('@/lib/pendingInvite');
-const { AuthTokenResponseSchema, ResetPasswordRequestSchema, RegisterRequestSchema } = await import(
-  '@/schemas/auth'
-);
+const { toSafeAttachmentUrl } = await import('@/lib/safeUrl');
+const { resolveDataMode } = await import('@/services/api/config');
+const {
+  AuthTokenResponseSchema,
+  LoginRequestSchema,
+  ResetPasswordRequestSchema,
+  RegisterRequestSchema,
+} = await import('@/schemas/auth');
+const { changePasswordSchema } = await import('@/schemas/settingsSchemas');
 
 function noTokenInStorage(...tokens: string[]) {
   for (const store of [localStore, sessionStore]) {
@@ -425,6 +440,7 @@ await check('resetClientState clears token, module caches, hubs, personal storag
   localStore.setItem('ninho-theme', 'dark');
   localStore.setItem('ninho_refresh_token', 'LEGACY');
   localStore.setItem('ninho-notification-preferences', '{"info":false}');
+  localStore.setItem(clientState.MARKET_ONBOARDING_STORAGE_KEY, 'true');
   localStore.setItem('ninho_onboarding_user-a', '{"hasCompletedInitial":true}');
   localStore.setItem('ninho_onboarding_user-b', '{"hasCompletedInitial":false}');
   localStore.setItem('ninho_language', 'en-US');
@@ -441,6 +457,7 @@ await check('resetClientState clears token, module caches, hubs, personal storag
   assert.equal(localStore.getItem('ninho-theme'), 'dark');
   assert.equal(localStore.getItem('ninho_language'), 'en-US');
   assert.equal(localStore.getItem('ninho-notification-preferences'), null);
+  assert.equal(localStore.getItem(clientState.MARKET_ONBOARDING_STORAGE_KEY), null);
   assert.equal(localStore.getItem('ninho_onboarding_user-a'), null);
   assert.equal(localStore.getItem('ninho_onboarding_user-b'), null);
   assert.equal(pendingInvite.getPendingInviteToken(), null);
@@ -729,22 +746,730 @@ await check('no token persistence anywhere in auth code; no VITE_GOOGLE_*', () =
   assert.deepEqual(offenders, []);
 });
 
-await check('SignalR hooks use the async in-memory factory and are tracked for reset', () => {
-  for (const file of ['src/hooks/useSignalR.ts', 'src/hooks/useNotificationRealtime.ts']) {
-    const src = read(file);
-    assert.match(src, /accessTokenFactory: getFreshAccessToken/, file);
-    assert.match(src, /trackHubConnection\(connection\)/, file);
-    assert.match(src, /untrack\(\);/, file);
+// ── SignalR real HubConnection (LongPolling sobre fetch simulado) ─────────────
+
+const RS = '\x1e';
+
+class FetchSignalRHttpClient extends signalR.HttpClient {
+  async send(request: signalR.HttpRequest): Promise<signalR.HttpResponse> {
+    if (request.abortSignal?.aborted) {
+      throw new signalR.AbortError();
+    }
+    const controller = new AbortController();
+    let rejectAbort: ((err: unknown) => void) | null = null;
+    const abortPromise = new Promise<never>((_, reject) => {
+      rejectAbort = reject;
+    });
+    if (request.abortSignal) {
+      request.abortSignal.onabort = () => {
+        controller.abort();
+        rejectAbort?.(new signalR.AbortError());
+      };
+    }
+    try {
+      const response = await Promise.race([
+        fetch(request.url!, {
+          method: request.method ?? 'GET',
+          headers: request.headers ?? {},
+          body: request.content as BodyInit | undefined,
+          signal: controller.signal,
+        }),
+        abortPromise,
+      ]);
+      const text = await response.text();
+      if (!response.ok) {
+        throw new signalR.HttpError(text || response.statusText, response.status);
+      }
+      return new signalR.HttpResponse(response.status, response.statusText, text);
+    } catch (err) {
+      if (controller.signal.aborted) throw new signalR.AbortError();
+      throw err;
+    }
+  }
+}
+
+/**
+ * Servidor SignalR LongPolling mínimo para exercitar `signalR.HubConnection` real (negociação,
+ * handshake JSON, `withAutomaticReconnect`, `HubConnectionState` e frames `CloseMessage`).
+ */
+function createFakeLongPollHubServer(opts?: { acceptedToken?: () => string | null }) {
+  let connSeq = 0;
+  const activePolls = new Map<string, { resolve: (r: Response) => void }>();
+  const queuedFrames = new Map<string, string[]>();
+  const negotiatedTokens: string[] = [];
+  const connectedIds = new Set<string>();
+
+  function enqueueFrame(connId: string, frame: string) {
+    const waiter = activePolls.get(connId);
+    if (waiter) {
+      activePolls.delete(connId);
+      waiter.resolve(new Response(frame, { status: 200 }));
+    } else {
+      const q = queuedFrames.get(connId) ?? [];
+      q.push(frame);
+      queuedFrames.set(connId, q);
+    }
+  }
+
+  function sendCloseToAll(error: string | undefined, allowReconnect: boolean) {
+    const frame = `${JSON.stringify({ type: 7, ...(error ? { error } : {}), allowReconnect })}${RS}`;
+    for (const connId of [...new Set([...activePolls.keys(), ...connectedIds])]) {
+      enqueueFrame(connId, frame);
+    }
+  }
+
+  function abortAllPolls() {
+    for (const [connId, waiter] of activePolls.entries()) {
+      activePolls.delete(connId);
+      waiter.resolve(new Response(null, { status: 204 }));
+    }
+  }
+
+  function handleCall(c: Call): Promise<Response> | Response | null {
+    const u = new URL(c.url, 'https://app.test');
+    if (!u.pathname.startsWith('/hubs/')) return null;
+
+    if (u.pathname.endsWith('/negotiate')) {
+      const auth = c.headers.Authorization ?? c.headers.authorization ?? '';
+      const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+      negotiatedTokens.push(token);
+      const expected = opts?.acceptedToken?.();
+      if (!token || (expected && token !== expected)) {
+        return new Response('Unauthorized', { status: 401, statusText: 'Unauthorized' });
+      }
+      const id = `conn-${++connSeq}`;
+      return json({
+        connectionId: id,
+        connectionToken: id,
+        negotiateVersion: 1,
+        availableTransports: [{ transport: 'LongPolling', transferFormats: ['Text'] }],
+      });
+    }
+
+    const id = u.searchParams.get('id') ?? 'conn-0';
+    if (c.method === 'DELETE') {
+      connectedIds.delete(id);
+      const waiter = activePolls.get(id);
+      if (waiter) {
+        activePolls.delete(id);
+        waiter.resolve(new Response(null, { status: 204 }));
+      }
+      return new Response(null, { status: 202 });
+    }
+    if (c.method === 'POST') {
+      const bodyStr = typeof c.body === 'string' ? c.body : '';
+      // Client sent SignalR JSON handshake → enqueue empty handshake ack `{}\x1e`
+      if (bodyStr.includes('"protocol"')) {
+        enqueueFrame(id, `{}${RS}`);
+      }
+      return new Response('', { status: 200 });
+    }
+    if (c.method === 'GET') {
+      // First GET in SignalR LongPollingTransport is the connect probe (must return empty 200).
+      if (!connectedIds.has(id)) {
+        connectedIds.add(id);
+        return new Response('', { status: 200 });
+      }
+      const q = queuedFrames.get(id);
+      if (q && q.length > 0) {
+        return new Response(q.shift()!, { status: 200 });
+      }
+      return new Promise<Response>((resolve) => {
+        activePolls.set(id, { resolve });
+      });
+    }
+    return new Response('', { status: 404 });
+  }
+
+  function buildConnection(url: string, lifecycle: hubs.HubLifecycleController): signalR.HubConnection {
+    return new signalR.HubConnectionBuilder()
+      .withUrl(url, {
+        accessTokenFactory: lifecycle.accessTokenFactory,
+        httpClient: new FetchSignalRHttpClient(),
+        transport: signalR.HttpTransportType.LongPolling,
+      })
+      .withAutomaticReconnect(lifecycle.reconnectPolicy)
+      .configureLogging(signalR.LogLevel.None)
+      .build();
+  }
+
+  return { handleCall, buildConnection, sendCloseToAll, abortAllPolls, negotiatedTokens };
+}
+
+async function waitUntil(predicate: () => boolean, timeoutMs = 1000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  assert.fail(`waitUntil timed out after ${timeoutMs}ms`);
+}
+
+await check('SignalR hooks (AST): every HubConnectionBuilder in src/ wires createHubLifecycle', () => {
+  const walk = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
+      d.isDirectory() ? walk(path.join(dir, d.name)) : [path.join(dir, d.name)]
+    );
+  const builderFiles: string[] = [];
+  for (const fullPath of walk(path.join(rootDir, 'src'))) {
+    if (!/\.(ts|tsx)$/.test(fullPath) || /\.stories\.(ts|tsx)$/.test(fullPath)) continue;
+    const text = fs.readFileSync(fullPath, 'utf8');
+    const sf = ts.createSourceFile(fullPath, text, ts.ScriptTarget.Latest, true);
+    let hasBuilder = false;
+    let hasCreateLifecycle = false;
+    let hasAttachAndStart = false;
+    let hasStop = false;
+    let hasWithReconnectPolicy = false;
+    let hasAccessTokenFactory = false;
+
+    const visit = (node: ts.Node) => {
+      if (ts.isNewExpression(node) && node.expression.getText(sf).endsWith('HubConnectionBuilder')) {
+        hasBuilder = true;
+      }
+      if (ts.isCallExpression(node)) {
+        const callee = node.expression.getText(sf);
+        if (callee === 'createHubLifecycle') hasCreateLifecycle = true;
+        if (callee.endsWith('.attachAndStart')) hasAttachAndStart = true;
+        if (callee.endsWith('.stop')) hasStop = true;
+        if (callee.endsWith('.withAutomaticReconnect') && node.arguments.length === 1) {
+          if (node.arguments[0].getText(sf).endsWith('.reconnectPolicy')) {
+            hasWithReconnectPolicy = true;
+          }
+        }
+      }
+      if (
+        ts.isPropertyAssignment(node) &&
+        node.name.getText(sf) === 'accessTokenFactory' &&
+        node.initializer.getText(sf).endsWith('.accessTokenFactory')
+      ) {
+        hasAccessTokenFactory = true;
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+
+    if (hasBuilder) {
+      const rel = path.relative(rootDir, fullPath).replace(/\\/g, '/');
+      builderFiles.push(rel);
+      assert.ok(hasCreateLifecycle, `${rel}: must call createHubLifecycle()`);
+      assert.ok(hasAccessTokenFactory, `${rel}: must pass lifecycle.accessTokenFactory`);
+      assert.ok(hasWithReconnectPolicy, `${rel}: must pass lifecycle.reconnectPolicy`);
+      assert.ok(hasAttachAndStart, `${rel}: must call lifecycle.attachAndStart()`);
+      assert.ok(hasStop, `${rel}: must call lifecycle.stop() in cleanup`);
+    }
+  }
+  assert.deepEqual(builderFiles.sort(), [
+    'src/hooks/useNotificationRealtime.ts',
+    'src/hooks/useSignalR.ts',
+  ]);
+});
+
+await check('transient refresh failures (503, thrown fetch, 429) NEVER expire session and keep token', async () => {
+  const tokenA = makeJwt({ sub: 'user-A', exp: Math.floor(Date.now() / 1000) + 600 });
+  storeAuthTokenResponse({ accessToken: tokenA, accessTokenExpiresAtUtc: isoIn(10 * 60_000) });
+
+  // 1) 503 Service Unavailable
+  handler = () => json({ message: 'unavailable' }, 503);
+  assert.equal(await getFreshAccessToken({ rejectToken: tokenA }), '');
+  assert.equal(expiredEvents, 0, '503 must NOT fire auth:session-expired');
+  assert.equal(authSession.getAccessToken(), tokenA, '503 must preserve in-memory token');
+
+  // 2) Thrown fetch (network offline / timeout)
+  handler = () => {
+    throw new TypeError('Failed to fetch');
+  };
+  assert.equal(await getFreshAccessToken({ rejectToken: tokenA }), '');
+  assert.equal(expiredEvents, 0, 'thrown fetch must NOT fire auth:session-expired');
+  assert.equal(authSession.getAccessToken(), tokenA, 'thrown fetch must preserve in-memory token');
+
+  // 3) 429 Too Many Requests
+  handler = () => json({ message: 'slow down' }, 429);
+  assert.equal(await getFreshAccessToken({ rejectToken: tokenA }), '');
+  assert.equal(expiredEvents, 0, '429 must NOT fire auth:session-expired');
+  assert.equal(authSession.getAccessToken(), tokenA, '429 must preserve in-memory token');
+
+  // 4) Normal HTTP 401 -> refresh returns 503 must NOT expire session either
+  handler = (c) => (c.url.endsWith('/api/auth/refresh') ? json({}, 503) : json({}, 401));
+  await assert.rejects(() => httpClient.get('/api/items'));
+  assert.equal(expiredEvents, 0, 'HTTP 401 with 503 refresh must NOT expire session');
+  assert.equal(authSession.getAccessToken(), tokenA);
+
+  // 5) Later recovery (200) succeeds with same user subject
+  const tokenA2 = makeJwt({ sub: 'user-A', exp: Math.floor(Date.now() / 1000) + 900 });
+  handler = () => json({ accessToken: tokenA2, accessTokenExpiresAtUtc: isoIn(15 * 60_000) });
+  assert.equal(await getFreshAccessToken({ rejectToken: tokenA }), tokenA2);
+  assert.equal(authSession.getAccessToken(), tokenA2);
+  assert.equal(expiredEvents, 0);
+});
+
+await check('authoritative 401 and 403 from refresh expire session once', async () => {
+  for (const status of [401, 403]) {
+    freshState();
+    const tokenA = makeJwt({ sub: 'user-A', exp: Math.floor(Date.now() / 1000) + 10 });
+    storeAuthTokenResponse({ accessToken: tokenA, accessTokenExpiresAtUtc: isoIn(10_000) });
+    handler = () => json({ code: 'Auth_InvalidOrExpiredRefreshToken' }, status);
+    assert.equal(await getFreshAccessToken(), '');
+    assert.equal(await getFreshAccessToken(), '');
+    assert.equal(expiredEvents, 1, `status ${status} must expire session exactly once`);
+    assert.equal(authSession.getAccessToken(), null, `status ${status} must clear in-memory token`);
   }
 });
 
-await check('password policy 8–128, no composition rules', () => {
+await check('real HubConnection: CloseOnAuthenticationExpiration with 503 → throw → 429 → 200 recovers without expiring session', async () => {
+  const tokenA1 = makeJwt({ sub: 'user-A', exp: Math.floor(Date.now() / 1000) + 600 });
+  const tokenA2 = makeJwt({ sub: 'user-A', exp: Math.floor(Date.now() / 1000) + 900 });
+  let validToken = tokenA1;
+  let refreshAttempt = 0;
+
+  const hubServer = createFakeLongPollHubServer({ acceptedToken: () => validToken });
+  handler = (c) => {
+    const hubRes = hubServer.handleCall(c);
+    if (hubRes) return hubRes;
+    if (c.url.endsWith('/api/auth/refresh')) {
+      refreshAttempt++;
+      if (refreshAttempt === 1) return json({}, 503);
+      if (refreshAttempt === 2) throw new TypeError('Network unreachable');
+      if (refreshAttempt === 3) return json({}, 429);
+      validToken = tokenA2;
+      return json({ accessToken: tokenA2, accessTokenExpiresAtUtc: isoIn(15 * 60_000) });
+    }
+    return json({}, 404);
+  };
+
+  storeAuthTokenResponse({ accessToken: tokenA1, accessTokenExpiresAtUtc: isoIn(10 * 60_000) });
+  const connectedHistory: boolean[] = [];
+  const lifecycle = hubs.createHubLifecycle({
+    onConnectedChange: (v) => connectedHistory.push(v),
+    closeRecoveryDelaysMs: [10, 10, 10, 10],
+  });
+  const connection = hubServer.buildConnection('https://app.test/hubs/dashboard?nestId=n1', lifecycle);
+  lifecycle.attachAndStart(connection);
+
+  await waitUntil(() => connection.state === signalR.HubConnectionState.Connected);
+  assert.equal(hubServer.negotiatedTokens.at(-1), tokenA1);
+
+  // Server closes with CloseOnAuthenticationExpiration (`allowReconnect: false`)
+  validToken = tokenA2; // old token rejected on server
+  hubServer.sendCloseToAll('Connection closed because authentication expired.', false);
+
+  await waitUntil(
+    () =>
+      refreshAttempt === 4 &&
+      connection.state === signalR.HubConnectionState.Connected &&
+      hubServer.negotiatedTokens.at(-1) === tokenA2
+  );
+
+  assert.equal(expiredEvents, 0, 'transient 503/throw/429 must NEVER fire session-expired');
+  assert.equal(refreshCalls().length, 4, 'bounded retries: 1 refresh per backoff step, no storm');
+  assert.equal(authSession.getAccessToken(), tokenA2);
+  assert.equal(connectedHistory.at(-1), true);
+
+  await lifecycle.stop();
+  hubServer.abortAllPolls();
+  assert.equal(connection.state, signalR.HubConnectionState.Disconnected);
+});
+
+await check('real HubConnection: transient network blip (allowReconnect: true, valid token) reconnects with ZERO refreshes', async () => {
+  const tokenA1 = makeJwt({ sub: 'user-A', exp: Math.floor(Date.now() / 1000) + 600 });
+  const hubServer = createFakeLongPollHubServer({ acceptedToken: () => tokenA1 });
+  handler = (c) => {
+    const hubRes = hubServer.handleCall(c);
+    if (hubRes) return hubRes;
+    if (c.url.endsWith('/api/auth/refresh')) return json({}, 503); // even if refresh would 503!
+    return json({}, 404);
+  };
+
+  storeAuthTokenResponse({ accessToken: tokenA1, accessTokenExpiresAtUtc: isoIn(10 * 60_000) });
+  const lifecycle = hubs.createHubLifecycle({
+    onConnectedChange: () => {},
+    reconnectDelaysMs: [5, 10],
+  });
+  const connection = hubServer.buildConnection('https://app.test/hubs/notifications', lifecycle);
+  let sawReconnecting = false;
+  let sawReconnected = false;
+  connection.onreconnecting(() => (sawReconnecting = true));
+  connection.onreconnected(() => (sawReconnected = true));
+
+  lifecycle.attachAndStart(connection);
+  await waitUntil(() => connection.state === signalR.HubConnectionState.Connected);
+
+  // Transient server close with allowReconnect: true (not auth expiry)
+  hubServer.sendCloseToAll('transient transport blip', true);
+
+  await waitUntil(() => sawReconnected && connection.state === signalR.HubConnectionState.Connected);
+  assert.ok(sawReconnecting, 'must enter real Reconnecting state');
+  assert.equal(refreshCalls().length, 0, 'must NOT force refresh when token still has > 60 s left');
+  assert.equal(expiredEvents, 0);
+  assert.deepEqual(hubServer.negotiatedTokens, [tokenA1, tokenA1]);
+
+  await lifecycle.stop();
+  hubServer.abortAllPolls();
+});
+
+await check('real HubConnection: 3 hubs on CloseOnAuthenticationExpiration share 1 refresh and all reconnect', async () => {
+  const tokenA1 = makeJwt({ sub: 'user-A', exp: Math.floor(Date.now() / 1000) + 600 });
+  const tokenA2 = makeJwt({ sub: 'user-A', exp: Math.floor(Date.now() / 1000) + 900 });
+  let validToken = tokenA1;
+
+  const hubServer = createFakeLongPollHubServer({ acceptedToken: () => validToken });
+  handler = (c) => {
+    const hubRes = hubServer.handleCall(c);
+    if (hubRes) return hubRes;
+    if (c.url.endsWith('/api/auth/refresh')) {
+      validToken = tokenA2;
+      return json({ accessToken: tokenA2, accessTokenExpiresAtUtc: isoIn(15 * 60_000) });
+    }
+    return json({}, 404);
+  };
+
+  storeAuthTokenResponse({ accessToken: tokenA1, accessTokenExpiresAtUtc: isoIn(10 * 60_000) });
+  const items = ['/hubs/dashboard?nestId=n1', '/hubs/shopping-list?nestId=n1', '/hubs/notifications'].map(
+    (u) => {
+      const lifecycle = hubs.createHubLifecycle({
+        onConnectedChange: () => {},
+        closeRecoveryDelaysMs: [10, 20],
+      });
+      const connection = hubServer.buildConnection(`https://app.test${u}`, lifecycle);
+      lifecycle.attachAndStart(connection);
+      return { lifecycle, connection };
+    }
+  );
+
+  await waitUntil(() => items.every((x) => x.connection.state === signalR.HubConnectionState.Connected));
+  assert.equal(hubs.trackedHubConnectionCount(), 3);
+
+  validToken = tokenA2;
+  hubServer.sendCloseToAll('Connection closed because authentication expired.', false);
+
+  await waitUntil(
+    () =>
+      items.every((x) => x.connection.state === signalR.HubConnectionState.Connected) &&
+      hubServer.negotiatedTokens.filter((t) => t === tokenA2).length === 3
+  );
+  assert.equal(refreshCalls().length, 1, 'all 3 real hubs must share a single refresh call');
+  assert.equal(expiredEvents, 0);
+
+  await Promise.all(items.map((x) => x.lifecycle.stop()));
+  hubServer.abortAllPolls();
+});
+
+await check('real HubConnection: authoritative 401 refresh stops hub permanently with zero reconnect loop', async () => {
+  const tokenA1 = makeJwt({ sub: 'user-A', exp: Math.floor(Date.now() / 1000) + 600 });
+  const hubServer = createFakeLongPollHubServer({ acceptedToken: () => tokenA1 });
+  handler = (c) => {
+    const hubRes = hubServer.handleCall(c);
+    if (hubRes) return hubRes;
+    if (c.url.endsWith('/api/auth/refresh')) {
+      return json({ code: 'Auth_InvalidOrExpiredRefreshToken' }, 401);
+    }
+    return json({}, 404);
+  };
+
+  const onExpired = () => clientState.resetClientState();
+  win.addEventListener('auth:session-expired', onExpired);
+  try {
+    storeAuthTokenResponse({ accessToken: tokenA1, accessTokenExpiresAtUtc: isoIn(10 * 60_000) });
+    const lifecycle = hubs.createHubLifecycle({
+      onConnectedChange: () => {},
+      closeRecoveryDelaysMs: [10, 20, 40],
+    });
+    const connection = hubServer.buildConnection('https://app.test/hubs/dashboard?nestId=n1', lifecycle);
+    lifecycle.attachAndStart(connection);
+
+    await waitUntil(() => connection.state === signalR.HubConnectionState.Connected);
+
+    hubServer.sendCloseToAll('Connection closed because authentication expired.', false);
+    await new Promise((r) => setTimeout(r, 90));
+
+    assert.equal(refreshCalls().length, 1);
+    assert.equal(expiredEvents, 1);
+    assert.equal(hubs.trackedHubConnectionCount(), 0);
+    assert.equal(connection.state, signalR.HubConnectionState.Disconnected);
+    assert.equal(hubServer.negotiatedTokens.length, 1, 'must NOT renegotiate after 401 refresh');
+  } finally {
+    win.removeEventListener('auth:session-expired', onExpired);
+    hubServer.abortAllPolls();
+  }
+});
+
+await check('real HubConnection: logout during pending close-recovery timer cancels recovery', async () => {
+  const tokenA1 = makeJwt({ sub: 'user-A', exp: Math.floor(Date.now() / 1000) + 600 });
+  const tokenA2 = makeJwt({ sub: 'user-A', exp: Math.floor(Date.now() / 1000) + 900 });
+  const hubServer = createFakeLongPollHubServer({ acceptedToken: () => tokenA1 });
+  handler = (c) => {
+    const hubRes = hubServer.handleCall(c);
+    if (hubRes) return hubRes;
+    if (c.url.endsWith('/api/auth/refresh')) {
+      return json({ accessToken: tokenA2, accessTokenExpiresAtUtc: isoIn(15 * 60_000) });
+    }
+    return json({}, 404);
+  };
+
+  storeAuthTokenResponse({ accessToken: tokenA1, accessTokenExpiresAtUtc: isoIn(10 * 60_000) });
+  const lifecycle = hubs.createHubLifecycle({
+    onConnectedChange: () => {},
+    closeRecoveryDelaysMs: [40, 80],
+  });
+  const connection = hubServer.buildConnection('https://app.test/hubs/notifications', lifecycle);
+  lifecycle.attachAndStart(connection);
+  await waitUntil(() => connection.state === signalR.HubConnectionState.Connected);
+
+  hubServer.sendCloseToAll('Connection closed because authentication expired.', false);
+  await new Promise((r) => setTimeout(r, 10));
+  clientState.resetClientState();
+  await new Promise((r) => setTimeout(r, 90));
+
+  assert.equal(refreshCalls().length, 0, 'no refresh after logout');
+  assert.equal(hubServer.negotiatedTokens.length, 1, 'no reconnect after logout');
+  assert.equal(hubs.trackedHubConnectionCount(), 0);
+  hubServer.abortAllPolls();
+});
+
+await check('identity switch on refresh (different JWT sub): resets client state and rejects other user token', async () => {
+  const tokenUserA = makeJwt({ sub: 'user-A', exp: Math.floor(Date.now() / 1000) + 600 });
+  const tokenUserB = makeJwt({ sub: 'user-B', exp: Math.floor(Date.now() / 1000) + 900 });
+  const cache = new Map([['nest-A:expense', ['cat-A']]]);
+  clientState.registerClientStateReset('subMismatchCache', () => cache.clear());
+
+  let hubStopped = false;
+  hubs.trackHubConnection({ stop: async () => void (hubStopped = true) });
+  storeAuthTokenResponse({ accessToken: tokenUserA, accessTokenExpiresAtUtc: isoIn(10 * 60_000) });
+  localStore.setItem('ninho-weather-preferences', '{"manualCity":"Cidade-A"}');
+  pendingInvite.setPendingInviteToken('INVITE-A');
+
+  // Tab 2 logged in as user-B, replacing the shared HttpOnly refresh cookie.
+  handler = () => json({ accessToken: tokenUserB, accessTokenExpiresAtUtc: isoIn(15 * 60_000) });
+
+  const token = await getFreshAccessToken({ rejectToken: tokenUserA });
+  assert.equal(token, '', 'must NOT return user B token to user A tab');
+  assert.equal(authSession.getAccessToken(), null, 'must NOT store user B token in memory');
+  assert.equal(expiredEvents, 1, 'must notify UI once to clear React state');
+  assert.equal(cache.size, 0, 'module caches must be cleared on identity switch');
+  assert.ok(hubStopped, 'open hubs must be stopped on identity switch');
+  assert.equal(hubs.trackedHubConnectionCount(), 0);
+  assert.equal(localStore.getItem('ninho-weather-preferences'), null, 'per-user storage must be cleared');
+  assert.equal(pendingInvite.getPendingInviteToken(), null, 'pending invite must be cleared');
+});
+
+await check('VerifyEmail error classification: clears token on definitive 4xx, keeps on transient failures', () => {
+  assert.equal(authService.isDefinitiveEmailVerificationError({ code: 'Auth_EmailVerificationTokenInvalid' }), true);
+  assert.equal(authService.isDefinitiveEmailVerificationError({ status: 400 }), true);
+  assert.equal(authService.isDefinitiveEmailVerificationError({ status: 404 }), true);
+  assert.equal(authService.isDefinitiveEmailVerificationError({ status: 410 }), true);
+
+  assert.equal(authService.isDefinitiveEmailVerificationError({ status: 408 }), false);
+  assert.equal(authService.isDefinitiveEmailVerificationError({ status: 429 }), false);
+  assert.equal(authService.isDefinitiveEmailVerificationError({ status: 500 }), false);
+  assert.equal(authService.isDefinitiveEmailVerificationError({ status: 503 }), false);
+  assert.equal(authService.isDefinitiveEmailVerificationError(new TypeError('Failed to fetch')), false);
+  assert.equal(authService.isDefinitiveEmailVerificationError(null), false);
+});
+
+// ── Password policy (15–128 new passwords; login unrestricted) ─────────────────
+
+await check('password policy 15–128 for new passwords, login unrestricted, all 3 locales updated', () => {
   const base = { firstName: 'a', lastName: 'b', email: 'a@b.co', username: 'abc' };
-  assert.equal(RegisterRequestSchema.safeParse({ ...base, password: '1234567' }).success, false);
-  assert.equal(RegisterRequestSchema.safeParse({ ...base, password: 'abcdefgh' }).success, true);
+  assert.equal(RegisterRequestSchema.safeParse({ ...base, password: 'a'.repeat(14) }).success, false);
+  assert.equal(RegisterRequestSchema.safeParse({ ...base, password: 'a'.repeat(15) }).success, true);
   assert.equal(RegisterRequestSchema.safeParse({ ...base, password: 'x'.repeat(128) }).success, true);
   assert.equal(RegisterRequestSchema.safeParse({ ...base, password: 'x'.repeat(129) }).success, false);
-  assert.equal(ResetPasswordRequestSchema.safeParse({ token: 't', newPassword: 'aaaaaaaa' }).success, true);
+
+  assert.equal(ResetPasswordRequestSchema.safeParse({ token: 't', newPassword: 'a'.repeat(14) }).success, false);
+  assert.equal(ResetPasswordRequestSchema.safeParse({ token: 't', newPassword: 'a'.repeat(15) }).success, true);
+  assert.equal(ResetPasswordRequestSchema.safeParse({ token: 't', newPassword: 'a'.repeat(129) }).success, false);
+
+  // Change password: short currentPassword allowed for legacy accounts; newPassword requires 15–128.
+  assert.equal(
+    changePasswordSchema.safeParse({
+      currentPassword: 'old',
+      newPassword: 'a'.repeat(14),
+      confirmPassword: 'a'.repeat(14),
+    }).success,
+    false
+  );
+  assert.equal(
+    changePasswordSchema.safeParse({
+      currentPassword: 'old',
+      newPassword: 'a'.repeat(15),
+      confirmPassword: 'a'.repeat(15),
+    }).success,
+    true
+  );
+
+  // Login MUST NOT enforce minimum length > 1 so existing accounts keep logging in.
+  assert.equal(LoginRequestSchema.safeParse({ usernameOrEmail: 'user', password: 'x' }).success, true);
+  assert.equal(LoginRequestSchema.safeParse({ usernameOrEmail: 'user', password: 'old8char' }).success, true);
+  assert.equal(LoginRequestSchema.safeParse({ usernameOrEmail: 'user', password: '' }).success, false);
+
+  // i18n error + UI hint messages reflect 15 across pt-BR, en-US, es-ES
+  for (const lang of ['pt-BR', 'en-US', 'es-ES'] as const) {
+    const errMsg = getErrorMessageByCode('Password_TooShort', lang) ?? '';
+    assert.match(errMsg, /\b15\b/, `Password_TooShort (${lang}) must mention 15: ${errMsg}`);
+    const hint = translateUiKey('auth.passwordPolicyHint', lang);
+    assert.match(hint, /\b15\b/, `auth.passwordPolicyHint (${lang}) must mention 15: ${hint}`);
+    assert.match(hint, /\b128\b/, `auth.passwordPolicyHint (${lang}) must mention 128: ${hint}`);
+  }
+});
+
+// ── T-18 hygiene checks (DATA_MODE, safeUrl, production console hygiene) ──────
+
+await check('DATA_MODE fails closed in VITE_ENVIRONMENT=production and never defaults to mock in prod', () => {
+  assert.equal(resolveDataMode({}), 'mock');
+  assert.equal(resolveDataMode({ DEV: true }), 'mock');
+  assert.equal(resolveDataMode({ PROD: true }), 'api');
+  assert.equal(resolveDataMode({ MODE: 'production' }), 'api');
+  assert.equal(resolveDataMode({ VITE_ENVIRONMENT: 'production' }), 'api');
+  assert.equal(resolveDataMode({ PROD: true, VITE_DATA_MODE: 'invalid' }), 'api');
+  // Production environment MUST fail closed to 'api' even if VITE_DATA_MODE=mock is set
+  assert.equal(resolveDataMode({ VITE_ENVIRONMENT: 'production', PROD: true, VITE_DATA_MODE: 'mock' }), 'api');
+  assert.equal(resolveDataMode({ VITE_ENVIRONMENT: 'production', MODE: 'production', VITE_DATA_MODE: ' MOCK ' }), 'api');
+  assert.equal(resolveDataMode({ VITE_ENVIRONMENT: 'production', VITE_DATA_MODE: 'mock' }), 'api');
+  // Storybook build (PROD: true + VITE_DATA_MODE: 'mock', without VITE_ENVIRONMENT=production) keeps working
+  assert.equal(resolveDataMode({ PROD: true, MODE: 'production', VITE_DATA_MODE: 'mock' }), 'mock');
+  assert.equal(resolveDataMode({ DEV: true, VITE_DATA_MODE: 'api' }), 'api');
+
+  // No service may bypass config.ts with raw `VITE_DATA_MODE !== 'api'`
+  const servicesDir = path.join(rootDir, 'src/services');
+  for (const entry of fs.readdirSync(servicesDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.ts')) continue;
+    const src = read(`src/services/${entry.name}`);
+    assert.ok(
+      !/VITE_DATA_MODE\s*!==\s*['"]api['"]/.test(src),
+      `src/services/${entry.name} bypasses DATA_MODE from config.ts`
+    );
+  }
+});
+
+await check('toSafeAttachmentUrl allows only https:, same-origin relative and same-origin blob:', () => {
+  const origin = 'https://ninho.carrijoga.com.br';
+  assert.equal(toSafeAttachmentUrl('https://cdn.example.com/file.pdf', origin), 'https://cdn.example.com/file.pdf');
+  assert.equal(toSafeAttachmentUrl('/attachments/123.pdf', origin), '/attachments/123.pdf');
+  assert.equal(toSafeAttachmentUrl(`blob:${origin}/uuid-1`, origin), `blob:${origin}/uuid-1`);
+
+  const blocked = [
+    '',
+    '   ',
+    '#',
+    'javascript:alert(1)',
+    '  JaVaScRiPt:alert(1)',
+    'java\tscript:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'vbscript:msgbox(1)',
+    'http://insecure.example.com/file.pdf',
+    'file:///etc/passwd',
+    '//evil.example.com/x',
+    '/\\evil.example.com/x',
+    'blob:https://evil.example.com/uuid-2',
+    'blob:null/uuid-3',
+  ];
+  for (const bad of blocked) {
+    assert.equal(toSafeAttachmentUrl(bad, origin), null, `must reject ${JSON.stringify(bad)}`);
+  }
+});
+
+// AST-based lexical guard check: catches console.table/trace/dir, bracket access,
+// window.console/globalThis.console, destructuring/aliasing, and post-block leaks.
+function isDevGuardExpr(expr: ts.Expression, sf: ts.SourceFile): boolean {
+  let current: ts.Expression = expr;
+  while (ts.isParenthesizedExpression(current)) current = current.expression;
+  const text = current.getText(sf).replace(/\s+/g, '');
+  if (
+    text === 'import.meta.env.DEV' ||
+    text === 'import.meta.env?.DEV' ||
+    text === 'env.DEV'
+  ) {
+    return true;
+  }
+  if (ts.isBinaryExpression(current) && current.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
+    return isDevGuardExpr(current.left, sf) || isDevGuardExpr(current.right, sf);
+  }
+  return false;
+}
+
+function isInsideDevGuard(node: ts.Node, sf: ts.SourceFile): boolean {
+  let child: ts.Node = node;
+  let parent: ts.Node | undefined = node.parent;
+  while (parent) {
+    if (ts.isIfStatement(parent) && parent.thenStatement === child && isDevGuardExpr(parent.expression, sf)) {
+      return true;
+    }
+    if (
+      ts.isBinaryExpression(parent) &&
+      parent.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+      parent.right === child &&
+      isDevGuardExpr(parent.left, sf)
+    ) {
+      return true;
+    }
+    if (
+      ts.isConditionalExpression(parent) &&
+      parent.whenTrue === child &&
+      isDevGuardExpr(parent.condition, sf)
+    ) {
+      return true;
+    }
+    child = parent;
+    parent = parent.parent;
+  }
+  return false;
+}
+
+function findUnguardedConsoleRefs(filePath: string, sourceText: string): string[] {
+  const sf = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, true);
+  const violations: string[] = [];
+
+  const isConsoleReference = (node: ts.Node): boolean => {
+    if (ts.isPropertyAccessExpression(node) && node.name.text === 'console') {
+      const target = node.expression.getText(sf);
+      return target === 'window' || target === 'globalThis' || target === 'self';
+    }
+    if (!ts.isIdentifier(node) || node.text !== 'console') return false;
+    const p = node.parent;
+    // Ignore non-value positions: property names (`foo.console`, `{ console: 1 }`), type refs, imports
+    if (ts.isPropertyAccessExpression(p) && p.name === node) return false;
+    if (ts.isPropertyAssignment(p) && p.name === node) return false;
+    if (ts.isPropertySignature(p) && p.name === node) return false;
+    if (ts.isTypeReferenceNode(p)) return false;
+    return true;
+  };
+
+  const visit = (node: ts.Node) => {
+    if (isConsoleReference(node) && !isInsideDevGuard(node, sf)) {
+      const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+      violations.push(`${filePath}:${line + 1}`);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return violations;
+}
+
+await check('AST console hygiene: no unguarded console refs in src/ (including table/window.console/destructuring)', () => {
+  // Self-test that the AST checker catches every bypass pattern
+  assert.equal(
+    findUnguardedConsoleRefs('t.ts', 'if (import.meta.env.DEV) { console.log(1); }\nconsole.error(2);').length,
+    1,
+    'must catch leak right after a closed DEV block'
+  );
+  assert.equal(findUnguardedConsoleRefs('t.ts', 'console.table(x);').length, 1, 'must catch console.table');
+  assert.equal(findUnguardedConsoleRefs('t.ts', 'window.console.warn(x);').length, 1, 'must catch window.console');
+  assert.equal(findUnguardedConsoleRefs('t.ts', 'const { error } = console; error(x);').length, 1, 'must catch destructured console');
+  assert.equal(findUnguardedConsoleRefs('t.ts', 'if (import.meta.env.DEV && flag) { console.warn(1); }').length, 0);
+
+  const turnstileSrc = read('src/components/common/TurnstileWidget.tsx');
+  assert.ok(!/console\.log/.test(turnstileSrc), 'Turnstile console.log must be removed');
+
+  const walk = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
+      d.isDirectory() ? walk(path.join(dir, d.name)) : [path.join(dir, d.name)]
+    );
+  const unguarded: string[] = [];
+  for (const fullPath of walk(path.join(rootDir, 'src'))) {
+    if (!/\.(ts|tsx)$/.test(fullPath) || /\.stories\.(ts|tsx)$/.test(fullPath)) continue;
+    const rel = path.relative(rootDir, fullPath).replace(/\\/g, '/');
+    unguarded.push(...findUnguardedConsoleRefs(rel, fs.readFileSync(fullPath, 'utf8')));
+  }
+  assert.deepEqual(unguarded, [], `unguarded console refs found: ${unguarded.join(', ')}`);
 });
 
 await check('invite requiring a verified e-mail is classified by code and kept', () => {

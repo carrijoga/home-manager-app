@@ -17,7 +17,7 @@ export const esES: ErrorDictionary = {
   Security_ResetQueryNotAccepted: 'Este enlace de restablecimiento usa un formato antiguo. Solicita una nueva recuperación de contraseña.',
 
   // Política de contraseña
-  Password_TooShort: 'La contraseña debe tener al menos 8 caracteres.',
+  Password_TooShort: 'La contraseña debe tener al menos 15 caracteres.',
   Password_TooLong: 'La contraseña debe tener como máximo 128 caracteres.',
   Password_TooCommon: 'Esta contraseña es demasiado común y fácil de adivinar. Elige otra.',
   Password_ContainsPersonalInfo: 'La contraseña no puede ser igual a tu correo o nombre de usuario.',
@@ -229,6 +229,7 @@ export const esES: ErrorDictionary = {
   User_Google_EmailNotVerified: 'Google no confirmó tu correo. Usa una cuenta de Google con el correo verificado.',
   User_Google_AccountLinkRequiresVerification:
     'Ya existe una cuenta con este correo que aún no fue confirmada. Inicia sesión con la contraseña (o restablécela por correo) y confirma el correo antes de usar Google.',
+  User_Google_RateLimited: 'Demasiados intentos de inicio de sesión con Google. Espera un momento e inténtalo de nuevo.',
   User_Google_SubjectMismatch: 'Esta cuenta ya está vinculada a otra cuenta de Google.',
   User_InvalidAvatarSlug: 'El avatar seleccionado no es una opción válida.',
   User_InvalidCredentials: 'Las credenciales proporcionadas son inválidas.',

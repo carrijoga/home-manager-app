@@ -7,8 +7,8 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useApp } from '@/contexts/AppContext';
 import { useTranslation } from '@/hooks/useTranslation';
-import { getCapturedUrlToken, readQueryParam, stripQueryParams } from '@/lib/urlSecrets';
-import { verifyEmail } from '@/services/authService';
+import { clearCapturedUrlToken, getCapturedUrlToken, readQueryParam, stripQueryParams } from '@/lib/urlSecrets';
+import { isDefinitiveEmailVerificationError, verifyEmail } from '@/services/authService';
 import { resolveErrorMessage } from '@/utils/errorUtils';
 
 type Status = 'loading' | 'success' | 'error' | 'missing';
@@ -37,8 +37,14 @@ export default function VerifyEmail() {
     if (!token || submitted.current) return;
     submitted.current = true;
     verifyEmail(token)
-      .then(() => setStatus('success'))
+      .then(() => {
+        clearCapturedUrlToken();
+        setStatus('success');
+      })
       .catch((err) => {
+        if (isDefinitiveEmailVerificationError(err)) {
+          clearCapturedUrlToken();
+        }
         setErrorMessage(resolveErrorMessage(err, t('auth.verifyEmailErrorTitle')));
         setStatus('error');
       });

@@ -11,6 +11,7 @@ import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { MARKET_ONBOARDING_STORAGE_KEY } from '@/services/clientState';
 
 interface MarketOnboardingModalProps {
   open: boolean;
@@ -26,7 +27,7 @@ interface Step {
   illustration: React.ReactNode;
 }
 
-const ONBOARDING_KEY = 'ninho_market_mode_onboarding_v1';
+const ONBOARDING_KEY = MARKET_ONBOARDING_STORAGE_KEY;
 
 export function hasCompletedMarketOnboarding(): boolean {
   if (typeof window === 'undefined') return true;

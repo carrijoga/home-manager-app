@@ -1,19 +1,27 @@
-// v6: caches anteriores podiam conter navegações com `?token=` (reset/verificação/convite) e são
-// apagados no activate (todo cache que não seja exatamente estes dois nomes).
-const CACHE_NAME = 'ninho-v6';
-const RUNTIME_CACHE = 'ninho-runtime-v6';
+// v7: cache estritamente same-origin e apenas assets estáticos + app shell (`/`).
+// Nunca intercepta nem cacheia /api, /hubs, rotas de auth ou origens externas (cross-origin).
+// Caches de versões anteriores (v6 e anteriores, que podiam conter cross-origin ou `?token=`)
+// são removidos automaticamente no evento `activate`.
+const CACHE_NAME = 'ninho-v7';
+const RUNTIME_CACHE = 'ninho-runtime-v7';
 
 // Chave única sob a qual o app shell (index.html) é guardado para uso offline.
 const SHELL_CACHE_KEY = '/';
 
-// Rotas cujas URLs carregam segredos de uso único: nunca entram no Cache Storage.
+// Rotas cujas URLs carregam segredos de uso único ou pertencem ao fluxo de autenticação:
+// nunca entram no Cache Storage.
 const SENSITIVE_PATH_PREFIXES = [
   '/recovery-password',
   '/reset-password',
   '/verify-email',
   '/invite',
-  '/auth/',
+  '/auth',
+  '/signin-google',
 ];
+
+const STATIC_DESTINATIONS = new Set(['style', 'script', 'image', 'font', 'manifest']);
+const STATIC_EXTENSION_RE =
+  /\.(?:js|mjs|css|png|jpe?g|webp|svg|ico|gif|woff2?|ttf|eot|webmanifest)$/i;
 
 function isSensitivePath(pathname) {
   const lower = pathname.toLowerCase();
@@ -23,15 +31,51 @@ function isSensitivePath(pathname) {
   });
 }
 
-/** Navegação que pode atualizar o app shell em cache: sem query, fora das rotas sensíveis. */
-function isCacheableNavigation(url) {
-  return url.search === '' && !isSensitivePath(url.pathname);
+function isApiOrHubPath(pathname) {
+  const lower = pathname.toLowerCase();
+  return (
+    lower === '/api' ||
+    lower.startsWith('/api/') ||
+    lower === '/hubs' ||
+    lower.startsWith('/hubs/') ||
+    lower.includes('/negotiate')
+  );
 }
 
-/** Requisição (não navegação) da própria origem que pode ir para o runtime cache. */
-function isCacheableRequest(url) {
-  if (url.origin !== self.location.origin) return true;
-  return url.search === '' && !isSensitivePath(url.pathname);
+/** Navegação same-origin que pode atualizar o app shell em cache: sem query, fora das rotas sensíveis. */
+function isCacheableNavigation(url) {
+  return (
+    url.origin === self.location.origin &&
+    url.search === '' &&
+    !isSensitivePath(url.pathname) &&
+    !isApiOrHubPath(url.pathname)
+  );
+}
+
+/** Asset estático same-origin elegível para runtime cache (nunca cross-origin, query ou auth/API). */
+function isStaticSameOriginAsset(url, request) {
+  if (url.origin !== self.location.origin) return false;
+  if (url.search !== '') return false;
+  if (isSensitivePath(url.pathname) || isApiOrHubPath(url.pathname)) return false;
+
+  if (
+    url.pathname.startsWith('/assets/') ||
+    url.pathname.startsWith('/icons/') ||
+    url.pathname === '/manifest.json'
+  ) {
+    return true;
+  }
+
+  return STATIC_DESTINATIONS.has(request.destination) || STATIC_EXTENSION_RE.test(url.pathname);
+}
+
+function isCacheableResponse(response) {
+  return (
+    response &&
+    response.ok &&
+    response.status === 200 &&
+    (response.type === 'basic' || response.type === 'default')
+  );
 }
 
 // Assets estáticos essenciais para cache durante a instalação (PWA App Shell + Clima 3D)
@@ -87,72 +131,80 @@ const PRECACHE_URLS = [
 
 // Instalação do Service Worker
 self.addEventListener('install', (event) => {
-  console.log('[Service Worker] Installing...');
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => {
-        console.log('[Service Worker] Precaching app shell & weather assets');
-        return cache.addAll(PRECACHE_URLS);
-      })
+      .then((cache) => cache.addAll(PRECACHE_URLS))
       .then(() => self.skipWaiting())
   );
 });
 
-// Ativação do Service Worker
+// Ativação do Service Worker: apaga qualquer cache que não pertença à versão atual
 self.addEventListener('activate', (event) => {
-  console.log('[Service Worker] Activating...');
   event.waitUntil(
     caches
       .keys()
-      .then((cacheNames) => {
-        return Promise.all(
+      .then((cacheNames) =>
+        Promise.all(
           cacheNames.map((cacheName) => {
             if (cacheName !== CACHE_NAME && cacheName !== RUNTIME_CACHE) {
-              console.log('[Service Worker] Deleting old cache:', cacheName);
               return caches.delete(cacheName);
             }
           })
-        );
-      })
+        )
+      )
       .then(() => self.clients.claim())
   );
 });
 
-// Estratégia de fetch
+// Estratégia de fetch: apenas GETs same-origin estáticos e navegações do app shell.
+// Nenhum dado autenticado ou específico de usuário entra no Cache Storage.
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // Ignora requisições não-HTTP
-  if (!url.protocol.startsWith('http')) {
+  // Ignora protocolos não-HTTP(S)
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     return;
   }
 
-  // IMPORTANTE: A Cache API só suporta requisições GET.
+  // A Cache API só suporta GET; métodos mutáveis vão direto para a rede
   if (request.method !== 'GET') {
     return;
   }
 
-  // IMPORTANTE: Ignora requisições de API, SignalR Hubs e WebSockets - deixa passar direto para a rede
-  if (
-    url.pathname.startsWith('/api/') ||
-    url.pathname.startsWith('/hubs/') ||
-    url.pathname.includes('/negotiate') ||
-    url.port === '5026' ||
-    (url.hostname.includes('localhost') && url.port !== '' && url.port !== '3000')
-  ) {
+  // Nunca intercepta nem cacheia requisições cross-origin (API externa, CDN, Turnstile, fontes etc.)
+  if (url.origin !== self.location.origin) {
     return;
   }
 
-  // Cache-first para assets de clima e recursos estáticos
-  if (
-    url.pathname.startsWith('/assets/icons/3d/weather/') ||
-    request.destination === 'style' ||
-    request.destination === 'script' ||
-    request.destination === 'image' ||
-    request.destination === 'font'
-  ) {
+  // Nunca intercepta requisições de API, SignalR Hubs ou endpoints de negociação
+  if (isApiOrHubPath(url.pathname)) {
+    return;
+  }
+
+  // Network-first para navegação da SPA. O HTML é guardado somente sob SHELL_CACHE_KEY e só a
+  // partir de navegações sem query e fora das rotas sensíveis — URLs com `?token=` nunca viram
+  // chave de cache.
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (isCacheableResponse(response) && isCacheableNavigation(url)) {
+            const responseClone = response.clone();
+            caches.open(RUNTIME_CACHE).then((cache) => {
+              cache.put(SHELL_CACHE_KEY, responseClone);
+            });
+          }
+          return response;
+        })
+        .catch(() => caches.match(SHELL_CACHE_KEY))
+    );
+    return;
+  }
+
+  // Cache-first apenas para assets estáticos same-origin (sem query, fora de auth/API)
+  if (isStaticSameOriginAsset(url, request)) {
     event.respondWith(
       caches
         .match(request)
@@ -161,7 +213,7 @@ self.addEventListener('fetch', (event) => {
             return cachedResponse;
           }
           return fetch(request).then((response) => {
-            if (response.status === 200 && isCacheableRequest(url)) {
+            if (isCacheableResponse(response)) {
               const responseClone = response.clone();
               caches.open(RUNTIME_CACHE).then((cache) => {
                 cache.put(request, responseClone);
@@ -187,40 +239,5 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first para navegação. O HTML de qualquer rota da SPA é o mesmo index.html: ele é
-  // guardado só sob SHELL_CACHE_KEY, e só a partir de navegações sem query e fora das rotas
-  // sensíveis — a URL de uma navegação (ex.: `/recovery-password?token=…`) nunca vira chave de cache.
-  if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok && isCacheableNavigation(url)) {
-            const responseClone = response.clone();
-            caches.open(RUNTIME_CACHE).then((cache) => {
-              cache.put(SHELL_CACHE_KEY, responseClone);
-            });
-          }
-          return response;
-        })
-        .catch(() => caches.match(SHELL_CACHE_KEY))
-    );
-    return;
-  }
-
-  // Network-first para outras requisições
-  event.respondWith(
-    fetch(request)
-      .then((response) => {
-        if (response.status === 200 && isCacheableRequest(url)) {
-          const responseClone = response.clone();
-          caches.open(RUNTIME_CACHE).then((cache) => {
-            cache.put(request, responseClone);
-          });
-        }
-        return response;
-      })
-      .catch(() => {
-        return caches.match(request);
-      })
-  );
+  // Qualquer outra requisição GET same-origin não estática passa direto para a rede sem cache.
 });

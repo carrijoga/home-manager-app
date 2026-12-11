@@ -16,6 +16,7 @@ import React from 'react';
 
 import { useTranslation } from '@/hooks/useTranslation';
 import type { TranslationKey } from '@/i18n';
+import { toSafeAttachmentUrl } from '@/lib/safeUrl';
 import { cn } from '@/lib/utils';
 import type { AppNotification, NotificationAction, NotificationAttachment, NotificationModule } from '@/types';
 
@@ -119,8 +120,9 @@ export function NotificationCardTile({
 
   const handleAttachmentClick = (attachment: NotificationAttachment, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (attachment.url && attachment.url !== '#') {
-      window.open(attachment.url, '_blank', 'noopener,noreferrer');
+    const safeUrl = toSafeAttachmentUrl(attachment.url);
+    if (safeUrl) {
+      window.open(safeUrl, '_blank', 'noopener,noreferrer');
     }
   };
 
@@ -233,7 +235,7 @@ export function NotificationCardTile({
                     </div>
 
                     <span className="text-muted-foreground group-hover/att:text-primary p-1">
-                      {att.url && att.url !== '#' ? <ExternalLink size={13} /> : <Download size={13} />}
+                      {toSafeAttachmentUrl(att.url) ? <ExternalLink size={13} /> : <Download size={13} />}
                     </span>
                   </div>
                 );

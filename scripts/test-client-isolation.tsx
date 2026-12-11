@@ -34,7 +34,19 @@ class FakeNode extends EventTarget {
 }
 const doc = new FakeNode() as FakeNode & Record<string, unknown>;
 doc.nodeType = 9;
-doc.createElement = () => Object.assign(new FakeNode(), { ownerDocument: doc });
+doc.createElement = (tag?: string) => {
+  const el = Object.assign(new FakeNode(), { ownerDocument: doc });
+  if (tag === 'a') {
+    let resolved = '';
+    Object.defineProperty(el, 'href', {
+      get: () => resolved,
+      set: (val: string) => {
+        resolved = new URL(val, 'https://app.test/').href;
+      },
+    });
+  }
+  return el;
+};
 doc.createTextNode = (data: string) => ({ nodeType: 3, data });
 doc.documentElement = new FakeNode();
 doc.body = new FakeNode();
@@ -81,6 +93,7 @@ Object.assign(g, {
   localStorage: new MemoryStorage(),
   sessionStorage: new MemoryStorage(),
   IS_REACT_ACT_ENVIRONMENT: true,
+  __NINHO_TEST_ENV__: { VITE_DATA_MODE: 'mock', VITE_API_URL: 'https://app.test' },
 });
 if (!g.navigator) g.navigator = { userAgent: 'node' };
 
@@ -91,9 +104,13 @@ const { MemoryRouter } = await import('react-router-dom');
 const { AppContext } = await import('@/contexts/AppContext');
 const { NotificationProvider, useNotifications } = await import('@/contexts/NotificationContext');
 const { OnboardingProvider, useOnboarding } = await import('@/contexts/OnboardingContext');
-const { subscribeToNotifications, RECEIVE_NOTIFICATION_EVENT } = await import(
+const { subscribeToNotifications, RECEIVE_NOTIFICATION_EVENT, useNotificationRealtime } = await import(
   '@/hooks/useNotificationRealtime'
 );
+const { useSignalR } = await import('@/hooks/useSignalR');
+const { trackedHubConnectionCount } = await import('@/services/api/hubConnections');
+const { resetClientState } = await import('@/services/clientState');
+const signalR = await import('@microsoft/signalr');
 
 type AppUser = import('@/types').AppUser;
 type AppNotification = import('@/types').AppNotification;
@@ -218,6 +235,50 @@ await check('notification hub listener: off() on cleanup and late events after c
   assert.deepEqual(offCalls, [RECEIVE_NOTIFICATION_EVENT]);
   handler({ notificationId: 'late-from-A' }); // event already in flight on the old connection
   assert.equal(received.length, 1, 'late event after cleanup must be dropped');
+});
+
+await check('useSignalR and useNotificationRealtime hooks track real HubConnections and stop on resetClientState', async () => {
+  const origFetch = globalThis.fetch;
+  // Return 503 on negotiate so the real HubConnection never hits the network.
+  globalThis.fetch = (async () => new Response('', { status: 503 })) as typeof fetch;
+  g.location = { href: 'https://app.test/', origin: 'https://app.test', pathname: '/', search: '', hash: '' };
+  try {
+    resetClientState();
+    assert.equal(trackedHubConnectionCount(), 0);
+
+    let genericHandle: ReturnType<typeof useSignalR> | null = null;
+    let notifHandle: ReturnType<typeof useNotificationRealtime> | null = null;
+    function HubProbe({ userKey, url }: { userKey: string | null; url: string | null }) {
+      genericHandle = useSignalR(url);
+      notifHandle = useNotificationRealtime({ enabled: Boolean(userKey), userKey });
+      return null;
+    }
+
+    const hubRoot = createRoot(doc.createElement() as unknown as Element);
+    await act(async () => {
+      hubRoot.render(h(HubProbe, { userKey: 'user-A', url: 'https://app.test/hubs/dashboard?nestId=n1' }));
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    assert.ok(genericHandle!.connectionRef.current instanceof signalR.HubConnection);
+    assert.ok(notifHandle!.connectionRef.current instanceof signalR.HubConnection);
+    assert.equal(trackedHubConnectionCount(), 2, 'both hooks must track their HubConnection');
+
+    // Logout / session-expired reset must stop both real connections immediately.
+    resetClientState();
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    assert.equal(trackedHubConnectionCount(), 0, 'resetClientState must untrack and stop both hubs');
+    assert.equal(genericHandle!.connectionRef.current?.state, signalR.HubConnectionState.Disconnected);
+    assert.equal(notifHandle!.connectionRef.current?.state, signalR.HubConnectionState.Disconnected);
+
+    await act(async () => hubRoot.unmount());
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });
 
 await act(async () => root.unmount());

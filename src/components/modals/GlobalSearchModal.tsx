@@ -85,7 +85,7 @@ export function GlobalSearchModal({
         }
       })
       .catch((err) => {
-        console.error('Erro na busca global:', err);
+        if (import.meta.env.DEV) console.error('Erro na busca global:', err);
         if (isMounted) {
           setAsyncResults([]);
           setLoading(false);

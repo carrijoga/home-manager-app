@@ -33,7 +33,7 @@ O projeto contém suporte nativo à plataforma Vercel através do arquivo `verce
    - **Build Command**: `npm run build`
    - **Output Directory**: `dist`
 3. Configure as **Environment Variables** no painel da Vercel:
-   - `VITE_DATA_MODE`: `api` (ou `mock` em builds de demonstração)
+   - `VITE_DATA_MODE`: `api` (com `VITE_ENVIRONMENT=production`, o app sempre força `api` e ignora `mock`; para builds de demonstração em modo `mock`, use `VITE_ENVIRONMENT=staging` ou `development`)
    - `VITE_ENVIRONMENT`: `production`
    - `VITE_API_URL`: `https://sua-api.com`
 4. Deploy automático a cada push na branch principal (`main`).

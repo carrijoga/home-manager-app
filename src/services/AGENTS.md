@@ -4,7 +4,7 @@ Todo acesso a dados passa por esta pasta. Componentes nunca chamam `fetch` diret
 
 ## Dual-mode pattern (mandatory)
 
-Every service function branches on `DATA_MODE` from `./api/config` (`VITE_DATA_MODE`, default `'mock'`):
+Every service function branches on `DATA_MODE` from `./api/config` (`VITE_DATA_MODE`; defaults to `'mock'` in dev and fails safe to `'api'` in production builds):
 
 ```ts
 import { mockThings } from '../mocks/data';
@@ -33,7 +33,7 @@ Follow the error/fallback handling of the closest existing service (e.g. `taskSe
 | `api/endpoints.ts` | `ENDPOINTS` — every API route and hub URL. No inline URLs elsewhere |
 | `api/httpClient.ts` | `httpClient`, `ApiError`, `getFreshAccessToken`, `storeAuthTokenResponse`, `CSRF_HEADER` |
 | `api/authSession.ts` | In-memory session: access token + expiry, epoch, legacy-key removal, `notifySessionExpired` (once) |
-| `api/hubConnections.ts` | Registry of open SignalR connections (`trackHubConnection`, `stopAllHubConnections`) |
+| `api/hubConnections.ts` | Registry & lifecycle of open SignalR connections (`trackHubConnection`, `stopAllHubConnections`, `createHubLifecycle`) |
 | `api/config.ts` | Reads `import.meta.env`; outside Vite (tsx test scripts only) falls back to `globalThis.__NINHO_TEST_ENV__` |
 | `clientState.ts` | `resetClientState()` and `registerClientStateReset(name, fn)` for module caches |
 
@@ -43,10 +43,10 @@ Follow the error/fallback handling of the closest existing service (e.g. `taskSe
 
 - Page load: `authService.checkSession()` removes legacy `ninho_*` token keys and restores the session with a refresh (no cookie → anonymous, not "expired").
 - Login / Google callback: `resetClientState({ keepPendingInvite: true })`, then store `{ accessToken, accessTokenExpiresAtUtc }` in memory. A `refreshToken` in a response body is ignored.
-- Logout clears the in-memory token **before** `POST /api/auth/logout` (no body, CSRF header) and calls `resetClientState()` in `finally`; a failed POST is absorbed (the local session ends anyway). Session expiry and user switch also call `resetClientState()`: clears the in-memory token (and invalidates in-flight refreshes by epoch), stops SignalR connections, runs registered module-cache resets (e.g. `clearCategoryCache`), removes personal `localStorage` data (`ninho-weather-preferences`, `ninho-notification-preferences`, every `ninho_onboarding_*`) and the pending invite.
+- Logout clears the in-memory token **before** `POST /api/auth/logout` (no body, CSRF header) and calls `resetClientState()` in `finally`; a failed POST is absorbed (the local session ends anyway). Session expiry and user switch also call `resetClientState()`: clears the in-memory token (and invalidates in-flight refreshes by epoch), stops SignalR connections, runs registered module-cache resets (e.g. `clearCategoryCache`), removes personal `localStorage` data (`ninho-weather-preferences`, `ninho-notification-preferences`, `ninho_market_mode_onboarding_v1`, every `ninho_onboarding_*`) and the pending invite.
 - Session epoch: the shared refresh promise is bound to the epoch it started in (never reused after a reset). `baseRequest` and `getFreshAccessToken` capture the epoch at start; if it changed (logout/user switch) there is no refresh, no retry (which would carry the next user's Bearer) and no session-expired event.
 - A new module-level cache holding user/nest data must register its reset with `registerClientStateReset`.
-- SignalR `accessTokenFactory` is `getFreshAccessToken` (renews when the token is missing or expires in < 60 s); hooks register connections with `trackHubConnection`.
+- SignalR connections use `createHubLifecycle` (async `getFreshAccessToken` renewing when missing, < 60 s left, or after server `CloseOnAuthenticationExpiration`; epoch-bound bounded reconnect; tracked via `trackHubConnection` so logout/session-expired stops them without reconnect loops).
 
 ## Services
 

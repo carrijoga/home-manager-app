@@ -7,13 +7,14 @@ import type {
 } from '@/schemas/settingsSchemas';
 import type { ChangeAvatarSlugRequest, UpdateProfileRequest } from '@/schemas/user';
 
+import { DATA_MODE } from './api/config';
 import { ENDPOINTS } from './api/endpoints';
 import { httpClient } from './api/httpClient';
 import { MOCK_USER_PROFILE } from './authService';
 import { getConfiguration } from './userService';
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const isMock = import.meta.env.VITE_DATA_MODE !== 'api';
+const isMock = DATA_MODE === 'mock';
 
 // ── Endpoints com contrato de API ─────────────────────────────────────────────
 

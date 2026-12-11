@@ -16,8 +16,37 @@ const env: Record<string, unknown> =
 /** Ambiente atual: 'development' | 'staging' | 'production' */
 export const ENVIRONMENT = (env.VITE_ENVIRONMENT as string | undefined) || 'development';
 
+/**
+ * Resolve o modo de dados (`'mock'` ou `'api'`).
+ * - Quando `VITE_ENVIRONMENT === 'production'`, falha fechado para `'api'` mesmo que
+ *   `VITE_DATA_MODE=mock` esteja definido por engano.
+ * - Em outros builds de produção (`import.meta.env.PROD === true` ou `MODE === 'production'`,
+ *   ex.: staging), um `VITE_DATA_MODE` ausente ou inválido também falha de forma segura para `'api'`.
+ * - Storybook define `VITE_DATA_MODE=mock` sem `VITE_ENVIRONMENT=production`, mantendo o mock ativo.
+ */
+export function resolveDataMode(sourceEnv: Record<string, unknown> = env): 'mock' | 'api' {
+  const envName =
+    typeof sourceEnv.VITE_ENVIRONMENT === 'string'
+      ? sourceEnv.VITE_ENVIRONMENT.trim().toLowerCase()
+      : '';
+  if (envName === 'production') {
+    return 'api';
+  }
+
+  const raw =
+    typeof sourceEnv.VITE_DATA_MODE === 'string'
+      ? sourceEnv.VITE_DATA_MODE.trim().toLowerCase()
+      : '';
+  if (raw === 'mock' || raw === 'api') {
+    return raw;
+  }
+
+  const isProdBuild = sourceEnv.PROD === true || sourceEnv.MODE === 'production';
+  return isProdBuild ? 'api' : 'mock';
+}
+
 /** Modo de dados: 'mock' usa dados locais, 'api' usa a API externa */
-export const DATA_MODE = (env.VITE_DATA_MODE as string | undefined) || 'mock';
+export const DATA_MODE: 'mock' | 'api' = resolveDataMode(env);
 
 /**
  * URL base da API (usada pelo httpClient).

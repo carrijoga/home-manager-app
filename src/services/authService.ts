@@ -285,6 +285,23 @@ export async function verifyEmail(token: string): Promise<void> {
 }
 
 /**
+ * Classifica falhas de verificação de e-mail: `true` apenas para rejeição definitiva do token
+ * (código de token inválido ou 4xx definitivo, excluindo 408 timeout e 429 rate limit).
+ * Falhas transitórias (erro de rede, timeout, 429, 5xx) retornam `false` para preservar o token.
+ */
+export function isDefinitiveEmailVerificationError(error: unknown): boolean {
+  const obj = (error && typeof error === 'object' ? error : {}) as {
+    code?: unknown;
+    status?: unknown;
+  };
+  if (obj.code === 'Auth_EmailVerificationTokenInvalid') return true;
+  if (typeof obj.status === 'number') {
+    return obj.status >= 400 && obj.status < 500 && obj.status !== 408 && obj.status !== 429;
+  }
+  return false;
+}
+
+/**
  * Mensagem para falha no reenvio: 429 (rate limit da API) → mensagem de "muitas tentativas" no
  * idioma ativo; outros erros → `fallback`.
  */

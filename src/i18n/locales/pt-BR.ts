@@ -372,7 +372,7 @@ export const ptBR = {
     googleCallbackErrorTitle: 'Erro na autenticação',
     googleCallbackSuccess: 'Login com Google realizado com sucesso!',
     redirectingToLogin: 'Redirecionando para o login...',
-    passwordPolicyHint: 'Use de 8 a 128 caracteres. Uma frase longa é ótima; evite senhas comuns ou que contenham seu nome ou e-mail.',
+    passwordPolicyHint: 'Use de 15 a 128 caracteres. Uma frase longa é ótima; evite senhas comuns ou que contenham seu nome ou e-mail.',
     verifyEmailProcessingTitle: 'Confirmando seu e-mail...',
     verifyEmailSuccessTitle: 'E-mail confirmado!',
     verifyEmailSuccessDescription: 'Seu endereço de e-mail foi confirmado. Você já pode aceitar convites para ninhos.',

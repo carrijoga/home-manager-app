@@ -14,7 +14,7 @@ import { NOTIFICATION_PREFERENCES_STORAGE_KEY } from '@/lib/notificationPreferen
 import { clearPendingInvite } from '@/lib/pendingInvite';
 import { WEATHER_PREFERENCES_STORAGE_KEY } from '@/lib/weatherPreferences';
 
-import { clearSession, removeLegacyTokens } from './api/authSession';
+import { clearSession, registerSessionResetHandler, removeLegacyTokens } from './api/authSession';
 import { stopAllHubConnections } from './api/hubConnections';
 
 type ResetFn = () => void;
@@ -31,13 +31,20 @@ export function registeredClientStateResets(): string[] {
 }
 
 /**
- * Chaves de localStorage com dado pessoal que não é indexado por usuário: clima (coordenadas,
- * cidade, consentimento de localização) e preferências de notificação. Preferências de aparelho
- * (tema, idioma, som) ficam.
+ * Chave de onboarding do Modo Mercado (compartilhada com `MarketOnboardingModal.tsx` sem criar
+ * dependência de React neste módulo).
+ */
+export const MARKET_ONBOARDING_STORAGE_KEY = 'ninho_market_mode_onboarding_v1';
+
+/**
+ * Chaves de localStorage com dado pessoal ou estado por usuário que não é indexado por userId:
+ * clima (coordenadas, cidade, consentimento de localização), preferências de notificação e
+ * onboarding do Modo Mercado. Preferências de aparelho (tema, idioma, som) ficam.
  */
 export const PER_USER_STORAGE_KEYS = [
   WEATHER_PREFERENCES_STORAGE_KEY,
   NOTIFICATION_PREFERENCES_STORAGE_KEY,
+  MARKET_ONBOARDING_STORAGE_KEY,
 ] as const;
 
 /**
@@ -88,3 +95,5 @@ export function resetClientState(options: ResetClientStateOptions = {}): void {
 
   if (!options.keepPendingInvite) clearPendingInvite();
 }
+
+registerSessionResetHandler(() => resetClientState());

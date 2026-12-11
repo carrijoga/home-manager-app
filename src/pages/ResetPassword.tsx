@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { useTranslation } from '@/hooks/useTranslation';
-import { getCapturedUrlToken, readQueryParam, stripQueryParams } from '@/lib/urlSecrets';
+import { clearCapturedUrlToken, getCapturedUrlToken, readQueryParam, stripQueryParams } from '@/lib/urlSecrets';
 import { PasswordSchema } from '@/schemas/auth';
 import { resetPassword } from '@/services/authService';
 
@@ -69,6 +69,7 @@ export default function ResetPassword() {
         token,
         newPassword: data.newPassword,
       });
+      clearCapturedUrlToken();
       setIsSuccess(true);
       toast.success('Senha redefinida com sucesso!');
     } catch (err) {

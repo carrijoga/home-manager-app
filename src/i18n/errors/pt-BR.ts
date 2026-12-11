@@ -17,7 +17,7 @@ export const ptBR: ErrorDictionary = {
   Security_ResetQueryNotAccepted: 'Este link de redefinição está em um formato antigo. Solicite uma nova recuperação de senha.',
 
   // Política de senha
-  Password_TooShort: 'A senha deve ter pelo menos 8 caracteres.',
+  Password_TooShort: 'A senha deve ter pelo menos 15 caracteres.',
   Password_TooLong: 'A senha deve ter no máximo 128 caracteres.',
   Password_TooCommon: 'Essa senha é muito comum e fácil de adivinhar. Escolha outra.',
   Password_ContainsPersonalInfo: 'A senha não pode ser igual ao seu e-mail ou nome de usuário.',
@@ -226,6 +226,7 @@ export const ptBR: ErrorDictionary = {
   User_Google_EmailNotVerified: 'O Google não confirmou o seu e-mail. Use uma conta Google com e-mail verificado.',
   User_Google_AccountLinkRequiresVerification:
     'Já existe uma conta com este e-mail que ainda não foi confirmada. Entre com a senha (ou redefina-a pelo e-mail) e confirme o e-mail antes de usar o Google.',
+  User_Google_RateLimited: 'Muitas tentativas de login com o Google. Aguarde um instante e tente novamente.',
   User_Google_SubjectMismatch: 'Esta conta já está vinculada a outra conta Google.',
   User_InvalidAvatarSlug: 'O avatar selecionado não é uma opção válida.',
   User_InvalidCredentials: 'As credenciais informadas são inválidas.',

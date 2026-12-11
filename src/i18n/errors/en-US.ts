@@ -17,7 +17,7 @@ export const enUS: ErrorDictionary = {
   Security_ResetQueryNotAccepted: 'This reset link uses an old format. Request a new password recovery.',
 
   // Password policy
-  Password_TooShort: 'The password must be at least 8 characters long.',
+  Password_TooShort: 'The password must be at least 15 characters long.',
   Password_TooLong: 'The password must be at most 128 characters long.',
   Password_TooCommon: 'This password is too common and easy to guess. Choose another one.',
   Password_ContainsPersonalInfo: 'The password cannot be the same as your e-mail or username.',
@@ -226,6 +226,7 @@ export const enUS: ErrorDictionary = {
   User_Google_EmailNotVerified: 'Google did not confirm your e-mail. Use a Google account with a verified e-mail.',
   User_Google_AccountLinkRequiresVerification:
     'An account with this e-mail already exists but has not been confirmed. Sign in with the password (or reset it by e-mail) and confirm the e-mail before using Google.',
+  User_Google_RateLimited: 'Too many Google sign-in attempts. Please wait a moment and try again.',
   User_Google_SubjectMismatch: 'This account is already linked to a different Google account.',
   User_InvalidAvatarSlug: 'The selected avatar is not a valid option.',
   User_InvalidCredentials: 'The provided credentials are invalid.',

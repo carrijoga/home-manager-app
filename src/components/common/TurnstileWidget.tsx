@@ -61,7 +61,7 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetRef, TurnstileWidgetPro
           try {
             window.turnstile.reset(widgetIdRef.current);
           } catch (e) {
-            console.warn('[Turnstile] Erro ao resetar widget:', e);
+            if (import.meta.env.DEV) console.warn('[Turnstile] Erro ao resetar widget:', e);
           }
         }
       },
@@ -91,25 +91,30 @@ export const TurnstileWidget = forwardRef<TurnstileWidgetRef, TurnstileWidgetPro
             theme,
             callback: (token: string) => {
               if (isMounted) {
-                console.log('[Turnstile] Token gerado com sucesso para ação:', action);
                 onVerifyRef.current?.(token);
               }
             },
             'error-callback': (errorCode: string) => {
-              console.warn('[Turnstile] Erro retornado pela Cloudflare:', errorCode);
+              if (import.meta.env.DEV) {
+                console.warn('[Turnstile] Erro retornado pela Cloudflare:', errorCode);
+              }
               if (isMounted) {
                 onErrorRef.current?.(errorCode);
               }
             },
             'expired-callback': () => {
-              console.warn('[Turnstile] Token expirado');
+              if (import.meta.env.DEV) {
+                console.warn('[Turnstile] Token expirado');
+              }
               if (isMounted) {
                 onExpireRef.current?.();
               }
             },
           });
         } catch (err) {
-          console.error('[Turnstile] Falha ao renderizar widget:', err);
+          if (import.meta.env.DEV) {
+            console.error('[Turnstile] Falha ao renderizar widget:', err);
+          }
         }
       };
 

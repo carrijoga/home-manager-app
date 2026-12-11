@@ -165,7 +165,7 @@ const playSound = (
     });
   } catch (error) {
     // Ignora erros de áudio silenciosamente
-    console.debug('Toast sound error:', error);
+    if (import.meta.env.DEV) console.debug('Toast sound error:', error);
   }
 };
 

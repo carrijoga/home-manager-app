@@ -6,6 +6,8 @@
  *   future-items
  */
 
+import { API_BASE_URL } from './config';
+
 export const ENDPOINTS = {
   // Auth
   auth: {
@@ -162,19 +164,19 @@ export const ENDPOINTS = {
   // Sem VITE_API_URL a URL fica relativa e passa pelo proxy do dev server
   // (ver `server.proxy` em vite.config.ts), evitando CORS.
   shoppingHub: (nestId: string) => {
-    const base = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+    const base = API_BASE_URL.replace(/\/$/, '');
     return `${base}/hubs/shopping-list?nestId=${nestId}`;
   },
 
   // Hub SignalR — Dashboard
   dashboardHub: (nestId: string) => {
-    const base = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+    const base = API_BASE_URL.replace(/\/$/, '');
     return `${base}/hubs/dashboard?nestId=${nestId}`;
   },
 
   // Hub SignalR — Notificações do Usuário
   notificationsHub: () => {
-    const base = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+    const base = API_BASE_URL.replace(/\/$/, '');
     return `${base}/hubs/notifications`;
   },
 

@@ -374,7 +374,7 @@ export const esES: UiDictionary = {
     googleCallbackErrorTitle: 'Error de autenticación',
     googleCallbackSuccess: '¡Sesión iniciada con Google correctamente!',
     redirectingToLogin: 'Redirigiendo al inicio de sesión...',
-    passwordPolicyHint: 'Usa de 8 a 128 caracteres. Una frase larga es ideal; evita contraseñas comunes o que contengan tu nombre o correo.',
+    passwordPolicyHint: 'Usa de 15 a 128 caracteres. Una frase larga es ideal; evita contraseñas comunes o que contengan tu nombre o correo.',
     verifyEmailProcessingTitle: 'Confirmando tu correo...',
     verifyEmailSuccessTitle: '¡Correo confirmado!',
     verifyEmailSuccessDescription: 'Tu dirección de correo ha sido confirmada. Ya puedes aceptar invitaciones a nidos.',

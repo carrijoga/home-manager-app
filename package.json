@@ -28,6 +28,7 @@
     "test:auth-session": "npx tsx scripts/test-auth-session.ts",
     "test:sw": "npx tsx scripts/test-service-worker.ts",
     "test:client-isolation": "npx tsx scripts/test-client-isolation.tsx",
+    "test:headers": "npx tsx scripts/test-security-headers.ts",
     "icons:generate": "node scripts/generate-icons.js",
     "convert:webp": "node scripts/convert-webp.js"
   },

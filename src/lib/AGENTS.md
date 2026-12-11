@@ -17,6 +17,7 @@ Helpers de baixo nível e módulos de configuração. Complementa o `AGENTS.md` 
 | `composeRefs.ts` | `useComposedRefs` | Merge multiple refs |
 | `preventDoubleClick.ts` | `initGlobalClickProtection` | Global double-submit protection |
 | `safeRedirect.ts` | `toSafeLocalPath`, `DEFAULT_AFTER_LOGIN_PATH` | Accepts only local SPA paths as redirect targets (validates the normalized path: rejects `//x`, `\\x`, `https://x`, encoded variants, `.`/`..` segments; blocklist is case-insensitive) |
+| `safeUrl.ts` | `toSafeAttachmentUrl` | Validates external/attachment URLs before `window.open`: allows only `https:`, same-origin relative paths (without `//`/`\`) and same-origin `blob:`; rejects `javascript:`, `data:`, `http:` etc. |
 | `urlSecrets.ts` | `readQueryParam`, `stripQueryParams`, `captureUrlSecrets`, `getCapturedUrlToken` | One-time tokens: `main.tsx` calls `captureUrlSecrets` before React mounts (reset/verify `?token=` kept in memory, `/invite?token=` and legacy `?inviteToken=` moved to the pending invite) and strips them with `history.replaceState` |
 | `pendingInvite.ts` | `get/set/clearPendingInviteToken`, `get/set/clearPendingInviteCode`, `withoutParams`, `classifyInviteError` | Pending nest invite across the auth pages (`sessionStorage`, never in a URL) and code-based classification of accept/join errors (checked by `npm run test:nest-invites`) |
 

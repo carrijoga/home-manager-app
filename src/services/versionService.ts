@@ -5,11 +5,12 @@ import {
   VersionChangelogResponseSchema,
 } from '@/schemas/version';
 
+import { DATA_MODE } from './api/config';
 import { ENDPOINTS } from './api/endpoints';
 import { ApiError, httpClient } from './api/httpClient';
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const isMock = import.meta.env.VITE_DATA_MODE !== 'api';
+const isMock = DATA_MODE === 'mock';
 
 // ── Mock Data ─────────────────────────────────────────────────────────────────
 

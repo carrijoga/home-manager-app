@@ -374,7 +374,7 @@ export const enUS: UiDictionary = {
     googleCallbackErrorTitle: 'Authentication error',
     googleCallbackSuccess: 'Signed in with Google successfully!',
     redirectingToLogin: 'Redirecting to sign in...',
-    passwordPolicyHint: 'Use 8 to 128 characters. A long phrase works well; avoid common passwords or ones containing your name or e-mail.',
+    passwordPolicyHint: 'Use 15 to 128 characters. A long phrase works well; avoid common passwords or ones containing your name or e-mail.',
     verifyEmailProcessingTitle: 'Confirming your e-mail...',
     verifyEmailSuccessTitle: 'E-mail confirmed!',
     verifyEmailSuccessDescription: 'Your e-mail address has been confirmed. You can now accept nest invitations.',

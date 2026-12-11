@@ -34,7 +34,9 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker
       .register('/sw.js')
       .then((registration) => {
-        console.log('✅ Service Worker registrado com sucesso:', registration.scope);
+        if (import.meta.env.DEV) {
+          console.log('✅ Service Worker registrado com sucesso:', registration.scope);
+        }
 
         // Verificar atualizações quando o usuário retorna à aba
         document.addEventListener('visibilitychange', () => {
@@ -44,7 +46,9 @@ if ('serviceWorker' in navigator) {
         });
       })
       .catch((error) => {
-        console.error('❌ Falha ao registrar Service Worker:', error);
+        if (import.meta.env.DEV) {
+          console.error('❌ Falha ao registrar Service Worker:', error);
+        }
       });
 
     // Detectar quando o app está pronto para instalação
@@ -53,7 +57,7 @@ if ('serviceWorker' in navigator) {
     window.addEventListener('beforeinstallprompt', (e) => {
       e.preventDefault();
       deferredPrompt = e;
-      console.log('💡 App pronto para instalação');
+      if (import.meta.env.DEV) console.log('💡 App pronto para instalação');
 
       // Você pode criar um botão de instalação aqui
       // e usar deferredPrompt.prompt() quando o usuário clicar
@@ -61,7 +65,7 @@ if ('serviceWorker' in navigator) {
 
     // Detectar quando o app foi instalado
     window.addEventListener('appinstalled', () => {
-      console.log('🎉 PWA instalado com sucesso!');
+      if (import.meta.env.DEV) console.log('🎉 PWA instalado com sucesso!');
       if (deferredPrompt) {
         deferredPrompt = null;
       }

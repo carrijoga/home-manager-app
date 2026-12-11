@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { PasswordSchema } from '@/schemas/auth';
+
 // ── Schemas de UI (validação de formulários, não espelham a API diretamente) ──
 
 export const updateProfileSchema = z.object({
@@ -17,10 +19,7 @@ export type UpdateUsernameData = z.infer<typeof updateUsernameSchema>;
 export const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1, 'Senha atual é obrigatória'),
-    newPassword: z
-      .string()
-      .min(8, 'Nova senha deve ter pelo menos 8 caracteres')
-      .max(128, 'Nova senha deve ter no máximo 128 caracteres'),
+    newPassword: PasswordSchema,
     confirmPassword: z.string().min(1, 'Confirme a nova senha'),
   })
   .refine((data) => data.newPassword === data.confirmPassword, {

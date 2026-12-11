@@ -30,7 +30,7 @@ A camada de serviço do Ninho opera em arquitetura **dual-mode**, alternável se
 - **Autenticação** (Fase 4, contrato em `../ninhoapp-api/Docs/SECURITY-REMEDIATION-PLAN-AUTH.md`): o access token fica **só em memória** (`src/services/api/authSession.ts`) e vai como `Authorization: Bearer`; o refresh token é um cookie HttpOnly (`REFRESH_TOKEN`, `Path=/api/auth`) que o JavaScript não lê. Ao carregar a página, a sessão é restaurada por `POST /api/auth/refresh` (sem corpo, `credentials: 'include'`, header `X-Ninho-CSRF: 1`); um 401 dispara um único refresh compartilhado e, se ele falhar, o evento de sessão expirada uma vez. Nada de token em `localStorage`/`sessionStorage` (as chaves antigas `ninho_access_token`/`ninho_refresh_token` são apagadas na inicialização).
 - **Login com Google**: conduzido inteiramente pela API. O Web consulta `GET /api/auth/providers` para mostrar o botão e navega para `${VITE_API_URL}/api/auth/google?returnUrl=<caminho local>`; a habilitação é por ambiente na API (`Authentication:Google:Enabled`), não por variável `VITE_*`.
 - **Cookies e origens**: a API precisa listar a origem do Web em `Cors:AllowedOrigins`. Em desenvolvimento, o proxy do Vite mantém tudo na mesma origem (e remove o atributo `Secure` dos cookies). Se Web e API estiverem em sites registráveis diferentes (ex.: previews `*.vercel.app`), o cookie de refresh exige `AuthCookies:SameSite=None` na API.
-- **SignalR**: Conexão WebSocket em tempo real para sincronização da lista de compras (`useSignalR`).
+- **SignalR**: Conexões em tempo real (`/hubs/shopping-list`, `/hubs/dashboard`, `/hubs/notifications`) autenticadas via `getFreshAccessToken` (token em memória, renovado automaticamente quando falta, está a menos de 60 s de vencer ou após encerramento por expiração de autenticação no servidor — `CloseOnAuthenticationExpiration`). Logout, sessão expirada e troca de usuário encerram todas as conexões sem loop de reconexão.
 
 ---
 
@@ -40,6 +40,9 @@ As variáveis de ambiente devem ser configuradas no arquivo `.env` (o repositór
 
 ```env
 # Modo de Dados: 'mock' ou 'api'
+# Em desenvolvimento (vite dev) sem esta variável o padrão é 'mock'.
+# Em builds de produção (vite build), sem esta variável o padrão falha de forma segura para 'api'.
+# Quando VITE_ENVIRONMENT=production, o app falha fechado para 'api' mesmo se VITE_DATA_MODE=mock.
 VITE_DATA_MODE=mock
 
 # Ambiente da Aplicação: 'development', 'staging' ou 'production'
@@ -80,20 +83,75 @@ npm run build:production
 
 ---
 
-## 🛡️ Cabeçalhos de segurança (`vercel.json`)
+## 🛡️ Cabeçalhos de segurança e CSP (`vercel.json`)
 
-Aplicados a todas as rotas: `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (só `geolocation=(self)` liberado, usado pelo clima), `Strict-Transport-Security: max-age=31536000` (sem `preload`, sem `includeSubDomains`) e `Content-Security-Policy-Report-Only` (T-10, preparação). `X-XSS-Protection` foi removido (obsoleto).
+> **Status (T-10):** `Content-Security-Policy-Report-Only` está configurado em `vercel.json`, mas **NÃO foi validado em produção ou staging** (não há acesso aos ambientes reais nem confirmação das origens reais de `VITE_API_URL` ou storage externo). Não alterne para enforce antes de completar a observação abaixo.
 
-A CSP está só em **Report-Only** (violações aparecem no console do navegador; não há `report-uri`/`report-to` configurado). Origens incluídas e o que falta confirmar antes de torná-la obrigatória:
+Cabeçalhos aplicados a `/(.*)` em `vercel.json` (a configuração em `vercel.json` é verificada por `npm run test:headers` — isso valida o arquivo de configuração, não os cabeçalhos efetivamente servidos no ambiente implantado):
+- `X-Content-Type-Options: nosniff`
+- `X-Frame-Options: DENY`
+- `Referrer-Policy: strict-origin-when-cross-origin`
+- `Permissions-Policy`: restringe câmera, microfone, pagamento, USB, serial, bluetooth, sensores, `display-capture` e `browsing-topics`; mantém `geolocation=(self)` (usado pelo widget de clima).
+- `Strict-Transport-Security: max-age=31536000` (sem `preload` nem `includeSubDomains`).
+- `X-XSS-Protection`: **removido** (obsoleto e contraproducente).
+- `Content-Security-Policy-Report-Only`: política candidata antes de enforce.
 
-| Diretiva | Origens | A confirmar |
-| :--- | :--- | :--- |
-| `script-src`, `frame-src` | `'self'`, `https://challenges.cloudflare.com` (Turnstile) | — |
-| `style-src` / `font-src` | `'self'`, `'unsafe-inline'` (estilos inline de Radix/framer-motion), `fonts.googleapis.com` / `fonts.gstatic.com` | remover `'unsafe-inline'` exige nonce/hash |
-| `connect-src` | `'self'`, `https://*.carrijoga.com.br`, `wss://*.carrijoga.com.br`, Turnstile | **domínio real da API e valor de `VITE_API_URL` na Vercel** (não estão no repositório); hubs SignalR usam `wss://` da mesma origem da API |
-| `img-src` | `'self'`, `data:`, `blob:`, `images.unsplash.com` (slides do login), `https://*.carrijoga.com.br` | **origem das fotos de perfil** (`profilePictureUrl` vem da API; pode ser um storage externo) |
-| `form-action`, `base-uri` | `'self'` | o login com Google é navegação (`location.assign`), não formulário |
+### Mapa de diretivas CSP
+
+| Diretiva | Valor | Justificativa no código | Pendências antes de enforce |
+| :--- | :--- | :--- | :--- |
+| `default-src` | `'self'` | Negação por padrão para origens externas | — |
+| `script-src` | `'self' https://challenges.cloudflare.com` | Bundles Vite (`'self'`) e script explícito do Turnstile (`TurnstileWidget.tsx`); sem `'unsafe-eval'` nem `'unsafe-inline'` | — |
+| `style-src` | `'self' 'unsafe-inline' https://fonts.googleapis.com` | CSS do Tailwind, folhas do Google Fonts (`index.html`) e estilos inline de Radix UI / Framer Motion / Recharts / Sonner | Remover `'unsafe-inline'` exige nonce/hash ou refatoração de estilos inline |
+| `font-src` | `'self' data: https://fonts.gstatic.com` | Fontes hospedadas no Google Fonts (`index.html`) e eventual fonte embutida | — |
+| `img-src` | `'self' data: blob: https://images.unsplash.com https://*.carrijoga.com.br` | Assets locais, previews `URL.createObjectURL` (`avatarUtils.ts`, `settingsService.ts`), slides de Login/Register (Unsplash) e imagens servidas pela API | Confirmar origem real de fotos de perfil/anexos (ex.: R2/S3 quando T-16 entrar) |
+| `media-src` | `'self' blob:` | Áudio WAV sintetizado em `Blob` (`URL.createObjectURL`) nos toasts sonoros (`use-toast-notifications.ts`) | — |
+| `connect-src` | `'self' https://*.carrijoga.com.br wss://*.carrijoga.com.br https://challenges.cloudflare.com` | API REST (`VITE_API_URL`), hubs SignalR (`wss://` na mesma origem da API) e chamadas do Turnstile | **Confirmar o domínio real de `VITE_API_URL` na Vercel** (ex.: se staging/produção usar `*.up.railway.app` em vez de `*.carrijoga.com.br`, acrescentar `https://` e `wss://` exatos) |
+| `frame-src` | `https://challenges.cloudflare.com` | Iframe do desafio Cloudflare Turnstile | — |
+| `worker-src` | `'self'` | Service Worker PWA (`/sw.js`) | — |
+| `manifest-src` | `'self'` | Manifesto PWA (`/manifest.json`) | — |
+| `object-src` | `'none'` | Bloqueia plugins/embeds legados (`<object>`, `<embed>`) | — |
+| `base-uri` | `'self'` | Impede sequestro de `<base href>` | — |
+| `form-action` | `'self'` | Limita envios de `<form>` à própria origem (login com Google é navegação via `window.location.assign`, não `<form>`) | — |
+| `frame-ancestors` | `'none'` | Impede incorporação em `<iframe>` (defesa contra clickjacking) | — |
+
+### Política pronta para enforce (candidata)
+
+Após confirmar a origem real da API/storage e observar zero violações, a política para `Content-Security-Policy` é:
+
+```text
+default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://images.unsplash.com https://*.carrijoga.com.br; media-src 'self' blob:; connect-src 'self' https://*.carrijoga.com.br wss://*.carrijoga.com.br https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+```
+
+*(Nota: `upgrade-insecure-requests` deve constar apenas no cabeçalho `Content-Security-Policy` em modo enforce — navegadores ignoram essa diretiva em `Content-Security-Policy-Report-Only` e emitem aviso no console.)*
+
+### Como observar violações (sem endpoint `report-uri`/`report-to`)
+
+Atualmente não existe endpoint coletor de relatórios CSP (`report-uri`/`report-to`) na API; não foi adicionada diretiva de relatório apontando para rota inexistente. Para observar antes de ativar enforce:
+
+1. Implante o build com `Content-Security-Policy-Report-Only` em staging/produção.
+2. Abra o **DevTools → Console** (marque *Preserve log*) e **Network**, e opcionalmente execute no console:
+   ```js
+   window.addEventListener('securitypolicyviolation', (e) => {
+     console.table([{
+       directive: e.violatedDirective,
+       effective: e.effectiveDirective,
+       blockedURI: e.blockedURI,
+       sourceFile: e.sourceFile,
+       disposition: e.disposition,
+     }]);
+   });
+   ```
+3. Percorra todos os fluxos críticos: `/login` (com Turnstile e clique em Google OAuth), `/register`, `/recovery-password`, `/verify-email`, `/invite`, `/dashboard` (clima + SignalR), `/shopping` (SignalR + modo mercado), `/financial` (gráficos + transações), notificações (com som de toast ativado e abertura de anexos) e troca de avatar/foto de perfil.
+4. Confirme **zero** mensagens `[Report Only] Refused to ...` e nenhuma falha de conexão `wss://` ou imagem/fonte.
+
+### Como alternar de Report-Only para enforce
+
+1. Confirme a lista exata de origens (`VITE_API_URL` HTTPS + WSS e eventual storage de fotos/anexos).
+2. Em `vercel.json`, renomeie o cabeçalho `Content-Security-Policy-Report-Only` para `Content-Security-Policy` (e opcionalmente acrescente `; upgrade-insecure-requests`).
+3. Execute `npm run test:headers` e `npm run build`.
+4. Implante primeiro em staging, valide todos os fluxos acima sem erros no console/Network e só então promova para produção.
 
 ## 📦 Service worker (`public/sw.js`)
 
-Navegações são network-first e o HTML só é guardado como app shell sob `/`, a partir de navegações **sem query** e fora de `/recovery-password`, `/reset-password`, `/verify-email`, `/invite` e `/auth/` — URLs com tokens nunca viram chave do Cache Storage. Requisições da própria origem com query também não são cacheadas. Ao mudar essa política, suba a versão (`ninho-vN`/`ninho-runtime-vN`): o `activate` apaga todo cache de versão anterior (os de `v5` podiam conter `?token=`). Verificado por `npm run test:sw`.
+Cache estritamente **same-origin** e apenas para **GETs estáticos** (app shell em `/` e assets estáticos sem query string em `/assets/`, `/icons/`, `/manifest.json`, scripts, estilos, imagens e fontes da própria origem). Requisições cross-origin, não-GET, `/api`, `/hubs`, `/negotiate`, rotas sensíveis (`/recovery-password`, `/reset-password`, `/verify-email`, `/invite`, `/auth`, `/signin-google`) e GETs não estáticos nunca são interceptados nem cacheados. Como nenhum dado autenticado ou específico de usuário entra no Cache Storage, não há necessidade de limpar o cache do SW no logout. Ao mudar a política, suba a versão (`ninho-vN`/`ninho-runtime-vN`, atualmente `v7`): o `activate` apaga automaticamente caches antigos (`v6` e anteriores). Verificado por `npm run test:sw`.

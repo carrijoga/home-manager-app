@@ -53,7 +53,9 @@ export function useWakeLock(): UseWakeLockReturn {
       return true;
     } catch (err) {
       // Pode falhar se a bateria estiver muito baixa ou o sistema negar
-      console.warn('[useWakeLock] Falha ao solicitar bloqueio de tela:', err);
+      if (import.meta.env.DEV) {
+        console.warn('[useWakeLock] Falha ao solicitar bloqueio de tela:', err);
+      }
       setIsActive(false);
       return false;
     }

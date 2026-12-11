@@ -16,6 +16,7 @@ import {
 } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
 import { useTranslation } from '@/hooks/useTranslation';
+import { PASSWORD_MAX_LENGTH } from '@/schemas/auth';
 import { type ChangePasswordData, changePasswordSchema } from '@/schemas/settingsSchemas';
 import * as authService from '@/services/authService';
 import * as settingsService from '@/services/settingsService';
@@ -141,6 +142,7 @@ export function SegurancaPanel() {
                 <Input
                   id="currentPassword"
                   type="password"
+                  autoComplete="current-password"
                   className="bg-muted/30 border-border/40 hover:border-border/80 focus-visible:ring-1 focus-visible:ring-primary/50 transition-colors"
                   {...register('currentPassword')}
                 />
@@ -160,12 +162,19 @@ export function SegurancaPanel() {
                 <Input
                   id="newPassword"
                   type="password"
+                  autoComplete="new-password"
+                  maxLength={PASSWORD_MAX_LENGTH}
+                  aria-describedby="change-password-policy"
                   className="bg-muted/30 border-border/40 hover:border-border/80 focus-visible:ring-1 focus-visible:ring-primary/50 transition-colors"
                   {...register('newPassword')}
                 />
-                {errors.newPassword && (
+                {errors.newPassword ? (
                   <p className="text-xs font-medium text-destructive">
                     {errors.newPassword.message}
+                  </p>
+                ) : (
+                  <p id="change-password-policy" className="text-xs text-muted-foreground">
+                    {t('auth.passwordPolicyHint')}
                   </p>
                 )}
               </div>
@@ -179,6 +188,8 @@ export function SegurancaPanel() {
                 <Input
                   id="confirmPassword"
                   type="password"
+                  autoComplete="new-password"
+                  maxLength={PASSWORD_MAX_LENGTH}
                   className="bg-muted/30 border-border/40 hover:border-border/80 focus-visible:ring-1 focus-visible:ring-primary/50 transition-colors"
                   {...register('confirmPassword')}
                 />

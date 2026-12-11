@@ -233,7 +233,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setUser((prev) => (prev ? { ...prev, nests } : prev));
       return nests;
     } catch (error) {
-      console.error('Erro ao atualizar ninhos:', error);
+      if (import.meta.env.DEV) console.error('Erro ao atualizar ninhos:', error);
       return [];
     }
   };

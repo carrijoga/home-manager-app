@@ -227,7 +227,7 @@ export function TransactionSheet({
       }
       onClose();
     } catch (err) {
-      console.error('Erro ao salvar lançamento:', err);
+      if (import.meta.env.DEV) console.error('Erro ao salvar lançamento:', err);
     } finally {
       setIsSubmitting(false);
     }

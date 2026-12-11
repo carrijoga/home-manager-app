@@ -84,13 +84,20 @@ function createWorld(preexisting: Record<string, string[]> = {}) {
     await pending;
     await settle();
   }
-  async function navigate(urlPath: string, mode = 'navigate', destination = 'document') {
-    const request: Req = { url: new URL(urlPath, ORIGIN).href, method: 'GET', mode, destination };
+  async function navigate(urlPath: string, mode = 'navigate', destination = 'document', method = 'GET') {
+    const request: Req = { url: new URL(urlPath, ORIGIN).href, method, mode, destination };
     let responded: Promise<Response | undefined> | undefined;
-    listeners.get('fetch')!({ request, respondWith: (p: Promise<Response | undefined>) => (responded = p) });
-    const res = await responded;
+    let intercepted = false;
+    listeners.get('fetch')!({
+      request,
+      respondWith: (p: Promise<Response | undefined>) => {
+        intercepted = true;
+        responded = p;
+      },
+    });
+    const res = responded ? await responded : undefined;
     await settle();
-    return res;
+    return { res, intercepted };
   }
   const allKeys = () => [...stores.entries()].flatMap(([name, c]) => [...c.entries.keys()].map((k) => `${name} ${k}`));
   return {
@@ -133,7 +140,7 @@ await check('navigations with secrets or on sensitive routes are never cached', 
   await w.lifecycle('install');
   const before = w.allKeys();
   for (const url of SENSITIVE) {
-    const res = await w.navigate(url);
+    const { res } = await w.navigate(url);
     assert.equal(res?.status, 200, url);
   }
   const added = w.allKeys().filter((k) => !before.includes(k));
@@ -159,33 +166,54 @@ await check('offline: any navigation (even with a token) is served the shell, ne
   await w.lifecycle('install');
   w.setOnline(false);
   for (const url of ['/financial?x=1', '/recovery-password?token=ABC', '/tasks']) {
-    const res = await w.navigate(url);
+    const { res } = await w.navigate(url);
     assert.ok(res, url);
     assert.equal(await res.text(), 'precached', url);
   }
 });
 
-await check('cache version bumped and activate deletes older caches (which may hold tokens)', async () => {
+await check('cache version bumped (v7+) and activate deletes older caches (v5, v6, etc.)', async () => {
   const w = createWorld({
     'ninho-v5': ['/'],
     'ninho-runtime-v5': ['/recovery-password?token=OLD-SECRET', '/verify-email?token=OLD2'],
+    'ninho-v6': ['/'],
+    'ninho-runtime-v6': ['https://fonts.googleapis.com/css2?family=Manrope'],
     'some-other-cache': ['/x'],
   });
   assert.notEqual(w.get('CACHE_NAME'), 'ninho-v5');
+  assert.notEqual(w.get('CACHE_NAME'), 'ninho-v6');
   assert.notEqual(w.get('RUNTIME_CACHE'), 'ninho-runtime-v5');
+  assert.notEqual(w.get('RUNTIME_CACHE'), 'ninho-runtime-v6');
   await w.lifecycle('install');
   await w.lifecycle('activate');
   assert.deepEqual(w.cacheNames(), [w.get('CACHE_NAME')]);
-  assert.ok(!w.allKeys().some((k) => k.includes('SECRET') || k.includes('OLD2')));
+  assert.ok(!w.allKeys().some((k) => k.includes('SECRET') || k.includes('OLD2') || k.includes('googleapis')));
 });
 
-await check('same-origin non-navigation GETs with a query are not cached; cross-origin assets are', async () => {
+await check('same-origin static GETs without query are cached; query-bearing, non-static, API, hubs and cross-origin are never cached', async () => {
   const w = createWorld();
-  await w.navigate('/manifest.json?token=x', 'cors', '');
-  await w.navigate('/logo.png?token=y', 'no-cors', 'image');
+  // Query-bearing same-origin static assets are bypassed/not cached
+  assert.equal((await w.navigate('/manifest.json?token=x', 'cors', '')).intercepted, false);
+  assert.equal((await w.navigate('/logo.png?token=y', 'no-cors', 'image')).intercepted, false);
+  // API, hubs, negotiate, non-GET and non-static same-origin GETs are never intercepted/cached
+  assert.equal((await w.navigate('/api/users/me', 'cors', '')).intercepted, false);
+  assert.equal((await w.navigate('/hubs/notifications', 'cors', '')).intercepted, false);
+  assert.equal((await w.navigate('/hubs/dashboard/negotiate', 'cors', '')).intercepted, false);
+  assert.equal((await w.navigate('/health', 'cors', '')).intercepted, false);
+  assert.equal((await w.navigate('/auth/google/callback', 'cors', '')).intercepted, false);
+  assert.equal((await w.navigate('/assets/app.js', 'cors', 'script', 'POST')).intercepted, false);
+  // Cross-origin requests (fonts, images, API, Turnstile) are NEVER intercepted or cached
+  assert.equal((await w.navigate('https://fonts.googleapis.com/css2?family=Manrope', 'no-cors', 'style')).intercepted, false);
+  assert.equal((await w.navigate('https://images.unsplash.com/photo-1.jpg', 'no-cors', 'image')).intercepted, false);
+  assert.equal((await w.navigate('https://api.carrijoga.com.br/health', 'cors', '')).intercepted, false);
+  assert.equal((await w.navigate('https://challenges.cloudflare.com/turnstile/v0/api.js', 'no-cors', 'script')).intercepted, false);
   assert.deepEqual(w.allKeys(), []);
-  await w.navigate('https://fonts.googleapis.com/css2?family=Manrope', 'no-cors', 'style');
-  assert.equal(w.allKeys().length, 1);
+
+  // Clean same-origin static asset IS cached
+  const asset = await w.navigate('/assets/app-abc123.js', 'cors', 'script');
+  assert.equal(asset.intercepted, true);
+  assert.equal(asset.res?.status, 200);
+  assert.deepEqual(w.allKeys(), [`${w.get('RUNTIME_CACHE')} ${ORIGIN}/assets/app-abc123.js`]);
 });
 
 if (failures > 0) {

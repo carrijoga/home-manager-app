@@ -2,8 +2,7 @@ import * as signalR from '@microsoft/signalr';
 import { useEffect, useRef, useState } from 'react';
 
 import { ENDPOINTS } from '@/services/api/endpoints';
-import { getFreshAccessToken } from '@/services/api/httpClient';
-import { trackHubConnection } from '@/services/api/hubConnections';
+import { createHubLifecycle } from '@/services/api/hubConnections';
 import type { AppNotification } from '@/types';
 
 export interface UseNotificationRealtimeOptions {
@@ -86,56 +85,46 @@ export function useNotificationRealtime({
     let cancelled = false;
     const url = ENDPOINTS.notificationsHub();
 
+    const lifecycle = createHubLifecycle({
+      onConnectedChange: (connected) => {
+        if (!cancelled) setIsConnected(connected);
+      },
+      onStartError: (err) => {
+        if (import.meta.env?.DEV) {
+          console.warn('[useNotificationRealtime] failed to connect to notifications hub:', err);
+        }
+      },
+    });
+
     const connection = new signalR.HubConnectionBuilder()
       .withUrl(url, {
-        // Assíncrono: renova o token em memória se faltar ou vencer em < 60 s. Chamado a cada
-        // (re)conexão, então uma reconexão após refresh usa o token novo.
-        accessTokenFactory: getFreshAccessToken,
+        // Assíncrono: renova o token em memória se faltar, vencer em < 60 s ou após expiração
+        // no servidor (`CloseOnAuthenticationExpiration`).
+        accessTokenFactory: lifecycle.accessTokenFactory,
         withCredentials: true,
       })
-      .withAutomaticReconnect()
+      .withAutomaticReconnect(lifecycle.reconnectPolicy)
       .configureLogging(
-        import.meta.env.DEV ? signalR.LogLevel.Information : signalR.LogLevel.Warning
+        import.meta.env?.DEV ? signalR.LogLevel.Information : signalR.LogLevel.Warning
       )
       .build();
 
     connectionRef.current = connection;
-    const untrack = trackHubConnection(connection);
 
     // Registrar o listener do evento ANTES de iniciar a conexão
     const unsubscribe = subscribeToNotifications(connection, (notification) => {
-      if (import.meta.env.DEV) {
+      if (import.meta.env?.DEV) {
         console.info('[useNotificationRealtime] Received notification:', notification);
       }
       onNotificationRef.current?.(notification);
     });
 
-    connection.onreconnected(() => {
-      if (!cancelled) setIsConnected(true);
-    });
-    connection.onreconnecting(() => {
-      if (!cancelled) setIsConnected(false);
-    });
-    connection.onclose(() => {
-      if (!cancelled) setIsConnected(false);
-    });
-
-    connection
-      .start()
-      .then(() => {
-        if (!cancelled) setIsConnected(true);
-      })
-      .catch((err) => {
-        if (import.meta.env.DEV) {
-          console.warn('[useNotificationRealtime] failed to connect to notifications hub:', err);
-        }
-      });
+    lifecycle.attachAndStart(connection);
 
     return () => {
       cancelled = true;
       unsubscribe();
-      untrack();
-      connection.stop().catch(() => {});
+      void lifecycle.stop();
       if (connectionRef.current === connection) connectionRef.current = null;
       setIsConnected(false);
     };

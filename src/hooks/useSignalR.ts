@@ -2,8 +2,7 @@ import * as signalR from '@microsoft/signalr';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 
-import { getFreshAccessToken } from '@/services/api/httpClient';
-import { trackHubConnection } from '@/services/api/hubConnections';
+import { createHubLifecycle } from '@/services/api/hubConnections';
 
 export interface SignalRHandle {
   connectionRef: React.MutableRefObject<signalR.HubConnection | null>;
@@ -17,39 +16,34 @@ export function useSignalR(url: string | null): SignalRHandle {
   useEffect(() => {
     if (!url) return;
 
+    const lifecycle = createHubLifecycle({
+      onConnectedChange: setIsConnected,
+      onStartError: (err) => {
+        if (import.meta.env?.DEV) {
+          console.warn('[useSignalR] failed to connect:', err);
+        }
+      },
+    });
+
     const connection = new signalR.HubConnectionBuilder()
       .withUrl(url, {
-        // Assíncrono: renova o token em memória se faltar ou vencer em < 60 s. Chamado a cada
-        // (re)conexão, então uma reconexão após refresh usa o token novo.
-        accessTokenFactory: getFreshAccessToken,
+        // Assíncrono: renova o token em memória se faltar, vencer em < 60 s ou após expiração
+        // no servidor (`CloseOnAuthenticationExpiration`).
+        accessTokenFactory: lifecycle.accessTokenFactory,
         withCredentials: true,
       })
-      .withAutomaticReconnect()
+      .withAutomaticReconnect(lifecycle.reconnectPolicy)
       .configureLogging(
-        import.meta.env.DEV ? signalR.LogLevel.Information : signalR.LogLevel.Warning
+        import.meta.env?.DEV ? signalR.LogLevel.Information : signalR.LogLevel.Warning
       )
       .build();
 
     connectionRef.current = connection;
-    const untrack = trackHubConnection(connection);
-
-    connection.onreconnected(() => setIsConnected(true));
-    connection.onreconnecting(() => setIsConnected(false));
-    connection.onclose(() => setIsConnected(false));
-
-    connection
-      .start()
-      .then(() => setIsConnected(true))
-      .catch((err) => {
-        if (import.meta.env.DEV) {
-          console.warn('[useSignalR] failed to connect:', err);
-        }
-      });
+    lifecycle.attachAndStart(connection);
 
     return () => {
-      untrack();
-      connection.stop().catch(() => {});
-      connectionRef.current = null;
+      void lifecycle.stop();
+      if (connectionRef.current === connection) connectionRef.current = null;
       setIsConnected(false);
     };
   }, [url]);

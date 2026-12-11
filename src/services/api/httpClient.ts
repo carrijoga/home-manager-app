@@ -15,7 +15,9 @@ import { getCurrentLanguage, getDefaultErrorMessage, getErrorMessageByCode, getR
 import {
   ACCESS_TOKEN_RENEW_SKEW_MS,
   getAccessToken,
+  getAccessTokenSubject,
   getSessionEpoch,
+  handleIdentitySwitch,
   hasUsableAccessToken,
   notifySessionExpired,
   parseAuthTokenResponse,
@@ -52,16 +54,33 @@ export class ApiError extends Error {
 export const CSRF_HEADER = 'X-Ninho-CSRF';
 const CSRF_HEADERS: Record<string, string> = { [CSRF_HEADER]: '1' };
 
-function sessionExpiredError(): ApiError {
+function sessionExpiredError(status = 401): ApiError {
   const expiredMsg =
     getErrorMessageByCode('Auth_InvalidOrExpiredRefreshToken', getCurrentLanguage()) ??
     'Sessão expirada. Faça login novamente.';
   return new ApiError(
     expiredMsg,
-    401,
+    status,
     'Auth_InvalidOrExpiredRefreshToken',
     'Refresh token is invalid or expired.'
   );
+}
+
+/**
+ * Apenas rejeição autoritativa (401/403) do endpoint de refresh encerra a sessão.
+ * Falhas transitórias (erro de rede, timeout, 5xx, 429) não podem deslogar o usuário.
+ */
+function isAuthoritativeRefreshRejection(err: unknown): boolean {
+  return (
+    err instanceof ApiError &&
+    (err.status === 401 || err.status === 403 || err.code === 'Auth_InvalidOrExpiredRefreshToken')
+  );
+}
+
+function transientRefreshError(status: number, statusText?: string): ApiError {
+  const lang = getCurrentLanguage();
+  const message = status === 429 ? getRateLimitMessage(lang) : getDefaultErrorMessage(lang);
+  return new ApiError(message, status, undefined, statusText || undefined);
 }
 
 /** Grava a resposta de login/refresh `{ accessToken, accessTokenExpiresAtUtc }` na sessão em memória. */
@@ -84,6 +103,8 @@ let refreshState: { epoch: number; promise: Promise<void> } | null = null;
  * e o header `X-Ninho-CSRF: 1` é obrigatório. Nunca envia Authorization nem grava nada em storage.
  */
 async function doRefresh(startEpoch: number): Promise<void> {
+  const previousSubject = getAccessTokenSubject();
+
   const response = await fetch(`${BASE_URL}/api/auth/refresh`, {
     method: 'POST',
     credentials: 'include',
@@ -92,15 +113,32 @@ async function doRefresh(startEpoch: number): Promise<void> {
   });
 
   if (!response.ok) {
-    throw sessionExpiredError();
+    if (response.status === 401 || response.status === 403) {
+      throw sessionExpiredError(response.status);
+    }
+    throw transientRefreshError(response.status, response.statusText);
   }
 
   const data = await response.json().catch(() => null);
-  if (!parseAuthTokenResponse(data)) {
+  const parsedTokens = parseAuthTokenResponse(data);
+  if (!parsedTokens) {
+    throw transientRefreshError(502, 'Invalid refresh response payload.');
+  }
+
+  if (getSessionEpoch() !== startEpoch) {
     throw sessionExpiredError();
   }
+
+  // Se outra aba trocou o cookie HttpOnly de refresh para outro usuário, nunca continua
+  // silenciosamente como outra identidade: reseta todo o estado do cliente e encerra esta sessão.
+  const nextSubject = parsedTokens.subject ?? null;
+  if (previousSubject && nextSubject && previousSubject !== nextSubject) {
+    handleIdentitySwitch(startEpoch);
+    throw sessionExpiredError();
+  }
+
   // Se a sessão foi limpa durante o refresh (logout/troca de usuário), o token novo é descartado.
-  if (!storeAuthTokenResponse(data, startEpoch)) {
+  if (!setSession(parsedTokens, startEpoch)) {
     throw sessionExpiredError();
   }
 }
@@ -118,20 +156,38 @@ function refreshOnce(): Promise<void> {
   return state.promise;
 }
 
+export interface FreshAccessTokenOptions {
+  /**
+   * Se o token atual em memória ainda for exatamente este valor (ex.: o servidor fechou o hub por
+   * `CloseOnAuthenticationExpiration` com desvio de relógio entre cliente e servidor), força um
+   * único refresh compartilhado. Se outro hub/requisição já renovou para um token diferente, o
+   * token novo é devolvido direto sem segundo refresh.
+   */
+  rejectToken?: string | null;
+}
+
 /**
  * Token para o SignalR (`accessTokenFactory`): lê a sessão em memória e renova antes se o token
- * falta ou vence em menos de 60 s. Cada (re)conexão chama de novo, então usa sempre o token atual.
+ * falta, vence em menos de 60 s ou corresponde a `rejectToken`. Cada (re)conexão chama de novo,
+ * então usa sempre o token atual.
  * Falha no refresh → sessão expirada (avisada uma vez) e string vazia (a conexão falha com 401).
  * Se a sessão mudou durante a espera (logout/troca de usuário), devolve vazio: uma conexão aberta
  * para o usuário anterior nunca recebe o token do próximo.
  */
-export async function getFreshAccessToken(): Promise<string> {
+export async function getFreshAccessToken(options?: FreshAccessTokenOptions): Promise<string> {
   const startEpoch = getSessionEpoch();
-  if (!hasUsableAccessToken(ACCESS_TOKEN_RENEW_SKEW_MS)) {
+  const currentToken = getAccessToken();
+  const shouldRefresh =
+    !hasUsableAccessToken(ACCESS_TOKEN_RENEW_SKEW_MS) ||
+    (Boolean(options?.rejectToken) && currentToken === options?.rejectToken);
+
+  if (shouldRefresh) {
     try {
       await refreshOnce();
-    } catch {
-      notifySessionExpired(startEpoch);
+    } catch (err) {
+      if (isAuthoritativeRefreshRejection(err)) {
+        notifySessionExpired(startEpoch);
+      }
       return '';
     }
   }
@@ -211,9 +267,12 @@ async function baseRequest<T>(path: string, options: RequestOptions = {}): Promi
     if (getSessionEpoch() !== startEpoch) return parseResponse<T>(response);
     try {
       await refreshOnce();
-    } catch {
-      if (getSessionEpoch() === startEpoch) notifySessionExpired(startEpoch);
-      throw sessionExpiredError();
+    } catch (err) {
+      if (isAuthoritativeRefreshRejection(err)) {
+        if (getSessionEpoch() === startEpoch) notifySessionExpired(startEpoch);
+        throw sessionExpiredError();
+      }
+      throw err;
     }
     if (getSessionEpoch() !== startEpoch) throw sessionExpiredError();
 

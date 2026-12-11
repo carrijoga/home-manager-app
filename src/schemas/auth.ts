@@ -1,16 +1,28 @@
 import { z } from 'zod';
 
+import { getCurrentLanguage, getErrorMessageByCode } from '@/i18n';
+
 /**
- * Política de senha do servidor (NIST SP 800-63B): 8–128 caracteres, sem regras de composição.
+ * Política de senha do servidor (NIST SP 800-63B): 15–128 caracteres para novas senhas
+ * (cadastro, redefinição e troca), sem regras de composição. O login NÃO impõe tamanho mínimo
+ * para manter acesso de contas anteriores à política.
  * O servidor também recusa senhas comuns e senhas iguais ao e-mail/username (`Password_*`);
  * isso não é replicado aqui — o erro da API é traduzido por código.
  */
-export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MIN_LENGTH = 15;
 export const PASSWORD_MAX_LENGTH = 128;
 export const PasswordSchema = z
   .string()
-  .min(PASSWORD_MIN_LENGTH, `A senha deve ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres`)
-  .max(PASSWORD_MAX_LENGTH, `A senha deve ter no máximo ${PASSWORD_MAX_LENGTH} caracteres`);
+  .min(PASSWORD_MIN_LENGTH, {
+    error: () =>
+      getErrorMessageByCode('Password_TooShort', getCurrentLanguage()) ??
+      `A senha deve ter pelo menos ${PASSWORD_MIN_LENGTH} caracteres`,
+  })
+  .max(PASSWORD_MAX_LENGTH, {
+    error: () =>
+      getErrorMessageByCode('Password_TooLong', getCurrentLanguage()) ??
+      `A senha deve ter no máximo ${PASSWORD_MAX_LENGTH} caracteres`,
+  });
 
 export const RegisterRequestSchema = z.object({
   firstName: z.string().min(1, 'Nome é obrigatório'),

@@ -19,27 +19,52 @@ export const LEGACY_TOKEN_KEYS = ['ninho_access_token', 'ninho_refresh_token'] a
 /** O token é renovado quando falta menos que isto para vencer (SignalR e checagens de sessão). */
 export const ACCESS_TOKEN_RENEW_SKEW_MS = 60_000;
 
+const NAME_IDENTIFIER_CLAIM =
+  'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier';
+
 let accessToken: string | null = null;
 let expiresAtMs: number | null = null;
+let accessTokenSubject: string | null = null;
 let epoch = 0;
 let sessionExpiredNotified = false;
+let sessionResetHandler: (() => void) | null = null;
 
 export interface AuthSessionTokens {
   accessToken: string;
   /** Instante de expiração em ms desde a época; `null` quando desconhecido. */
   expiresAtMs: number | null;
+  /** Claim `sub` (ou `nameid`) do JWT quando presente; `null` para tokens opacos. */
+  subject?: string | null;
 }
 
-function decodeJwtExpMs(token: string): number | null {
+function decodeJwtPayload(token: string): Record<string, unknown> | null {
   try {
     const payload = token.split('.')[1];
     if (!payload) return null;
     const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
-    const json = JSON.parse(atob(normalized.padEnd(normalized.length + ((4 - (normalized.length % 4)) % 4), '=')));
-    return typeof json?.exp === 'number' ? json.exp * 1000 : null;
+    const padded = normalized.padEnd(normalized.length + ((4 - (normalized.length % 4)) % 4), '=');
+    const parsed = JSON.parse(atob(padded));
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
   } catch {
     return null;
   }
+}
+
+function decodeJwtExpMs(token: string): number | null {
+  const payload = decodeJwtPayload(token);
+  return typeof payload?.exp === 'number' ? payload.exp * 1000 : null;
+}
+
+export function decodeJwtSubject(token: string): string | null {
+  const payload = decodeJwtPayload(token);
+  if (!payload) return null;
+  for (const key of ['sub', 'nameid', NAME_IDENTIFIER_CLAIM] as const) {
+    const value = payload[key];
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim();
+    }
+  }
+  return null;
 }
 
 /**
@@ -55,6 +80,7 @@ export function parseAuthTokenResponse(raw: unknown): AuthSessionTokens | null {
   return {
     accessToken: token,
     expiresAtMs: Number.isFinite(fromBody) ? fromBody : decodeJwtExpMs(token),
+    subject: decodeJwtSubject(token),
   };
 }
 
@@ -66,6 +92,10 @@ export function getAccessTokenExpiresAt(): number | null {
   return expiresAtMs;
 }
 
+export function getAccessTokenSubject(): string | null {
+  return accessTokenSubject;
+}
+
 export function getSessionEpoch(): number {
   return epoch;
 }
@@ -75,6 +105,8 @@ export function setSession(tokens: AuthSessionTokens, expectedEpoch: number = ep
   if (expectedEpoch !== epoch) return false;
   accessToken = tokens.accessToken;
   expiresAtMs = tokens.expiresAtMs;
+  accessTokenSubject =
+    tokens.subject !== undefined ? tokens.subject : decodeJwtSubject(tokens.accessToken);
   sessionExpiredNotified = false;
   return true;
 }
@@ -83,11 +115,15 @@ export function setSession(tokens: AuthSessionTokens, expectedEpoch: number = ep
 export function clearSession(): void {
   accessToken = null;
   expiresAtMs = null;
+  accessTokenSubject = null;
   epoch++;
 }
 
 /** Há token e ele não vence nos próximos `skewMs` (expiração desconhecida conta como válida). */
-export function hasUsableAccessToken(skewMs: number = ACCESS_TOKEN_RENEW_SKEW_MS, now: number = Date.now()): boolean {
+export function hasUsableAccessToken(
+  skewMs: number = ACCESS_TOKEN_RENEW_SKEW_MS,
+  now: number = Date.now()
+): boolean {
   if (!accessToken) return false;
   if (expiresAtMs === null) return true;
   return expiresAtMs - now > skewMs;
@@ -109,6 +145,14 @@ export function removeLegacyTokens(): void {
 export const SESSION_EXPIRED_EVENT = 'auth:session-expired';
 
 /**
+ * Registra o reset completo do cliente (`resetClientState`) sem criar dependência circular entre
+ * `authSession`/`httpClient` e `clientState`.
+ */
+export function registerSessionResetHandler(fn: () => void): void {
+  sessionResetHandler = fn;
+}
+
+/**
  * Avisa a aplicação que a sessão expirou — **uma vez** por sessão: várias requisições com 401
  * simultâneas não geram vários avisos nem um ciclo de refresh. Rearmado por `setSession`.
  * Com `expectedEpoch`, só avisa se a sessão ainda é a mesma (uma requisição do usuário anterior,
@@ -120,6 +164,26 @@ export function notifySessionExpired(expectedEpoch?: number): void {
   sessionExpiredNotified = true;
   clearSession();
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
+  }
+}
+
+/**
+ * Troca silenciosa de identidade detectada no refresh (ex.: outra aba autenticou outra conta e
+ * substituiu o cookie HttpOnly `REFRESH_TOKEN`, mudando o `sub` do JWT retornado).
+ * Zera o estado completo do cliente (caches, hubs, storage pessoal, token) e notifica a UI para
+ * encerrar a sessão atual em vez de continuar silenciosamente como outro usuário.
+ */
+export function handleIdentitySwitch(expectedEpoch?: number): void {
+  if (expectedEpoch !== undefined && expectedEpoch !== epoch) return;
+  const shouldNotify = !sessionExpiredNotified;
+  sessionExpiredNotified = true;
+  if (sessionResetHandler) {
+    sessionResetHandler();
+  } else {
+    clearSession();
+  }
+  if (shouldNotify && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
     window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
   }
 }

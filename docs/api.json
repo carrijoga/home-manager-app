@@ -3584,6 +3584,7 @@
           "Nest"
         ],
         "summary": "Creates a new nest for the authenticated user using the specified details.",
+        "description": "An account whose e-mail is not verified ⇒ 403 `User_EmailVerificationRequired` (plan §8: an unverified account cannot create nests).",
         "requestBody": {
           "description": "The request object containing the nest's name, description, and icon.",
           "content": {
@@ -3625,6 +3626,26 @@
               "text/json": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -3813,6 +3834,7 @@
           "Nest"
         ],
         "summary": "Retrieves the current nest's shareable join code. Owner or Admin only (Member ⇒ 400 `Nest_InsufficientRole`):\r\nthe code lets anyone join the nest as Member.",
+        "description": "An account whose e-mail is not verified ⇒ 403 `User_EmailVerificationRequired`, checked after the role.",
         "responses": {
           "200": {
             "description": "OK",
@@ -3836,6 +3858,26 @@
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "text/plain": {
                 "schema": {
@@ -3863,6 +3905,7 @@
           "Nest"
         ],
         "summary": "Regenerates the current nest's shareable code, invalidating the previous one immediately (this is how a shared\r\ncode is revoked). Owner or Admin only (Member ⇒ 400 `NestInvite_CannotInvite`).",
+        "description": "An account whose e-mail is not verified ⇒ 403 `User_EmailVerificationRequired`, checked after the role.",
         "responses": {
           "200": {
             "description": "OK",
@@ -3903,6 +3946,26 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3913,7 +3976,7 @@
           "Nest"
         ],
         "summary": "Joins a nest as Member using its shareable code.",
-        "description": "Limited per IP (policy `NestJoin`, 429 when exceeded) and per user: after 10 unknown codes the user gets\r\n400 `Nest_JoinAttemptsExceeded` for 15 minutes after the last failure, even for a correct code.\r\nAn unknown code is 400 `Nest_NotFound`.",
+        "description": "Limited per IP (policy `NestJoin`, 429 when exceeded) and per user: after 10 unknown codes the user gets\r\n400 `Nest_JoinAttemptsExceeded` for 15 minutes after the last failure, even for a correct code.\r\nAn unknown code is 400 `Nest_NotFound`.\r\nAn account whose e-mail is not verified ⇒ 403 `User_EmailVerificationRequired`, checked before the code is looked up (no failed attempt is counted).",
         "parameters": [
           {
             "name": "code",
@@ -3930,6 +3993,26 @@
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "text/plain": {
                 "schema": {
@@ -4036,7 +4119,7 @@
           "Nest"
         ],
         "summary": "E-mails an invitation (valid for 7 days, single use, bound to that e-mail) to join the current nest as Member.\r\nOwner or Admin only (checked before anything else; Member ⇒ 400 `NestInvite_CannotInvite`).",
-        "description": "The response is the same whether or not an account exists for the e-mail (200; an existing account also gets an\r\nin-app notice). 400 `Nest_AlreadyInvited` only while a pending, unexpired invite for the same e-mail exists\r\nin this nest; 400 `User_AlreadyInNest` if that e-mail's account is already a member. Limited per IP\r\n(policy `NestInvite`, 429).",
+        "description": "The response is the same whether or not an account exists for the e-mail (200; an existing account also gets an\r\nin-app notice). 400 `Nest_AlreadyInvited` only while a pending, unexpired invite for the same e-mail exists\r\nin this nest; 400 `User_AlreadyInNest` if that e-mail's account is already a member. Limited per IP\r\n(policy `NestInvite`, 429).\r\nAn account whose e-mail is not verified ⇒ 403 `User_EmailVerificationRequired`, checked after the role and before the e-mail is looked up.",
         "parameters": [
           {
             "name": "email",
@@ -4053,6 +4136,26 @@
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "text/plain": {
                 "schema": {
@@ -4100,7 +4203,7 @@
           "Nest"
         ],
         "summary": "Resends a pending invite of the current nest with a new token: the previous link stops working and the validity\r\nis renewed for 7 days. Owner or Admin only (Member ⇒ 400 `Nest_InsufficientRole`).",
-        "description": "An invite of another nest or an unknown id ⇒ 400 `NestInvite_NotFoundInvite`; an accepted, revoked or\r\nsuperseded invite ⇒ 400 `NestInvite_NotPending`. Limited per IP (policy `NestInvite`, 429).",
+        "description": "An invite of another nest or an unknown id ⇒ 400 `NestInvite_NotFoundInvite`; an accepted, revoked or\r\nsuperseded invite ⇒ 400 `NestInvite_NotPending`. Limited per IP (policy `NestInvite`, 429).\r\nAn account whose e-mail is not verified ⇒ 403 `User_EmailVerificationRequired`, checked after the role.",
         "parameters": [
           {
             "name": "inviteId",
@@ -4118,6 +4221,26 @@
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "text/plain": {
                 "schema": {
@@ -4230,7 +4353,7 @@
           "Nest"
         ],
         "summary": "Accepts an e-mail invite with the raw token from the link, sent in the body.",
-        "description": "Requires an invite that is pending and within its validity, and an account whose e-mail is the invite's\r\nrecipient (case-insensitive). Unknown, already used, revoked or expired token ⇒ 400\r\n`NestInvite_NotFoundInvite` (one error for all); other account e-mail ⇒ 400\r\n`NestInvite_RecipientMismatch`; already a member ⇒ 400 `Nest_UserAlreadyMember` (the invite is not\r\nconsumed). Concurrent accepts create one membership; the other gets `NestInvite_NotFoundInvite`.\r\nLimited per IP (policy `NestInvite`, 429). Does not require `X-Nest-Id`.",
+        "description": "Requires an invite that is pending and within its validity, and an account whose e-mail is the invite's\r\nrecipient (case-insensitive). Unknown, already used, revoked or expired token ⇒ 400\r\n`NestInvite_NotFoundInvite` (one error for all); other account e-mail ⇒ 400\r\n`NestInvite_RecipientMismatch`; already a member ⇒ 400 `Nest_UserAlreadyMember` (the invite is not\r\nconsumed). Concurrent accepts create one membership; the other gets `NestInvite_NotFoundInvite`.\r\nLimited per IP (policy `NestInvite`, 429). Does not require `X-Nest-Id`.\r\nAn account whose e-mail is not verified ⇒ 403 `Nest_InviteRequiresVerifiedEmail` (kept for invite acceptance).",
         "requestBody": {
           "content": {
             "application/json": {
@@ -4257,6 +4380,26 @@
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "text/plain": {
                 "schema": {
@@ -4321,6 +4464,26 @@
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "text/plain": {
                 "schema": {
@@ -6185,6 +6348,7 @@
           "Auth"
         ],
         "summary": "Registers a new user account",
+        "description": "No account-existence oracle (plan §8): every input is validated before the e-mail is looked up, so an invalid\r\nrequest gets the same 400 for a known and an unknown e-mail — undefined `locale` ⇒\r\n`UserConfiguration_InvalidLocale`; blank or over-long names, e-mail without the `local@domain` shape or\r\nover-long username ⇒ `User_InvalidInformations`; password policy ⇒ `Password_TooShort`,\r\n`Password_TooLong`, `Password_TooCommon` or `Password_ContainsPersonalInfo`. A valid request\r\nfor an e-mail that already has an account gets the same 201 as a new account and no account is created or\r\nchanged; that mailbox receives an informational e-mail at most once every 30 minutes.",
         "requestBody": {
           "description": "The cancellation token",
           "content": {
@@ -6207,25 +6371,25 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK"
+          "201": {
+            "description": "Registered, or the e-mail already has an account (indistinguishable by design)"
           },
           "400": {
-            "description": "Invalid request or validation error",
+            "description": "Invalid input (same response for known and unknown e-mails)",
             "content": {
               "text/plain": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "text/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -6239,6 +6403,7 @@
           "Auth"
         ],
         "summary": "Authenticates a user with credentials and returns an access token",
+        "description": "Unknown account, wrong password and a locked account (even with the correct password) all return the same 400\r\n`User_CredentialsInvalid`, with a dummy password derivation where no real one runs, so the response does\r\nnot reveal whether the account exists or is locked (plan §8). `User_AccountLocked` is no longer returned.\r\nA locked user sees \"invalid credentials\" until the lockout ends (1, 5, 15, then 60 minutes per round); a\r\npassword reset does not end it. Support can only tell a lockout apart from the server logs.",
         "requestBody": {
           "description": "The login request containing the username or email and password",
           "content": {
@@ -6286,17 +6451,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               },
               "text/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }

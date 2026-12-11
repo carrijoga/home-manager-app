@@ -45,6 +45,7 @@ export default function InviteAccept() {
   // A failed e-mail invite that may still be valid (network, timeout, 5xx): offer "retry" instead of
   // "try another code".
   const [retryableToken, setRetryableToken] = useState<string | null>(null);
+  const [retryableCode, setRetryableCode] = useState<string | null>(null);
   const [resendState, setResendState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [resendError, setResendError] = useState('');
   const attempted = useRef(false);
@@ -76,6 +77,7 @@ export default function InviteAccept() {
       setStatus('loading');
       setErrorMessage('');
       setRetryableToken(null);
+      setRetryableCode(inviteCode);
 
       const clearPending = () => {
         if (inviteCode) clearPendingInviteCode();
@@ -387,9 +389,11 @@ export default function InviteAccept() {
                   ? t('auth.resendingVerification')
                   : t('auth.resendVerification')}
               </Button>
-              {inviteToken && (
+              {(inviteToken || retryableCode) && (
                 <Button
-                  onClick={() => processInvite(inviteToken, null)}
+                  onClick={() =>
+                    processInvite(retryableCode ? null : inviteToken, retryableCode)
+                  }
                   variant="outline"
                   className="h-11 w-full"
                 >

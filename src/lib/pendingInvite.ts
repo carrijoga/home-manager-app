@@ -87,7 +87,9 @@ export function classifyInviteError(error: unknown): InviteErrorKind {
 
   if (code && ALREADY_MEMBER_CODES.has(code)) return 'already_member';
   if (code === 'NestInvite_RecipientMismatch') return 'recipient_mismatch';
-  if (code === 'Nest_InviteRequiresVerifiedEmail') return 'email_not_verified';
+  if (code === 'Nest_InviteRequiresVerifiedEmail' || code === 'User_EmailVerificationRequired') {
+    return 'email_not_verified';
+  }
   if (code === 'Nest_JoinAttemptsExceeded' || status === 429) return 'rate_limited';
   if (code && INVALID_CODES.has(code)) return 'invalid';
   // Any other 400/404 with an API code (e.g. an unknown nest code) is a definitive refusal.

@@ -186,15 +186,20 @@ check('logout and session expiry clear the pending invite keys', () => {
   assert.ok(!/keepPendingInvite/.test(expiredBody), 'session expiry must not keep the invite');
 });
 
-check('unverified e-mail keeps the invite and offers resend (Nest_InviteRequiresVerifiedEmail)', () => {
+check('unverified e-mail keeps the invite and offers resend (Nest_InviteRequiresVerifiedEmail & User_EmailVerificationRequired)', () => {
   assert.equal(
     classifyInviteError({ code: 'Nest_InviteRequiresVerifiedEmail', status: 403 }),
+    'email_not_verified'
+  );
+  assert.equal(
+    classifyInviteError({ code: 'User_EmailVerificationRequired', status: 403 }),
     'email_not_verified'
   );
   const src = readSrc('src/pages/InviteAccept.tsx');
   const branch = src.slice(src.indexOf("case 'email_not_verified':"));
   assert.ok(!branch.slice(0, branch.indexOf('return;')).includes('clearPending()'), 'invite must be kept');
   assert.match(src, /authService\.resendVerificationEmail\(\)/);
+  assert.match(src, /inviteToken \|\| retryableCode/, 'code invites must also offer retry after verification');
 });
 
 check('switch account keeps the invite token on purpose (re-stored after logout)', () => {

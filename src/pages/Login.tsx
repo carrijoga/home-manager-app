@@ -40,6 +40,7 @@ import {
   login as loginRequest,
   requestPasswordRecovery,
 } from '@/services/authService';
+import { resolveErrorMessage } from '@/utils/errorUtils';
 
 /** `?authError=<código>` vindo do callback do Google: só códigos conhecidos são exibidos (traduzidos). */
 function readAuthErrorMessage(): string | null {
@@ -188,8 +189,10 @@ function Login() {
     } catch (err) {
       turnstileRef.current?.reset();
       setTurnstileToken('');
-      const message =
-        err instanceof Error ? err.message : 'Não foi possível realizar o login. Tente novamente.';
+      const message = resolveErrorMessage(
+        err,
+        'Não foi possível realizar o login. Tente novamente.'
+      );
       toast.error(message);
     }
   };

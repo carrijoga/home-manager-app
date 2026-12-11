@@ -1,9 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import { useToastNotifications } from '@/hooks/use-toast-notifications';
+import { useTranslation } from '@/hooks/useTranslation';
 import { toCategorySummary } from '@/lib/categories';
 import type { CategoryResponse } from '@/schemas/category';
 import type { AppShoppingItem, AppShoppingList, AppShoppingListSummary } from '@/types';
+import { resolveErrorMessage } from '@/utils/errorUtils';
 
 import { formatMonthYearPT, fromISOMonthYear, todayISO, toISOMonthYear } from '../helpers';
 import type { BulkEditPatch, ItemFormData, ListFormData, PurchaseFormData } from '../types';
@@ -95,6 +97,7 @@ export function useShoppingActions(
     uploadShoppingItems,
   } = deps;
   const { showSuccess, showError } = useToastNotifications();
+  const { t } = useTranslation();
 
   // ── Dialog state ──────────────────────────────────────────────────────────
   const [showCreateList, setShowCreateList] = useState(false);
@@ -707,13 +710,14 @@ export function useShoppingActions(
         const detail = await uploadShoppingItems(selectedListId, file);
         setDetailData(detail);
         showSuccess('Itens importados!');
-      } catch {
-        showError('Erro ao importar itens.');
+      } catch (err) {
+        showError(resolveErrorMessage(err, t('upload.shoppingImportError')));
+        throw err;
       } finally {
         setIsUploading(false);
       }
     },
-    [selectedListId, uploadShoppingItems, showSuccess, showError, setDetailData]
+    [selectedListId, uploadShoppingItems, showSuccess, showError, setDetailData, t]
   );
 
   const handleBulkEdit = useCallback(

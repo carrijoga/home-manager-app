@@ -65,6 +65,10 @@ export const esES: ErrorDictionary = {
 
   // Archivos
   File_FileEmpty: 'El archivo enviado está vacío.',
+  File_TooLarge: 'El archivo supera el tamaño máximo permitido.',
+  File_InvalidType: 'Tipo de archivo no compatible.',
+  File_InvalidContent: 'El contenido del archivo no es válido o no coincide con el formato esperado.',
+  File_InvalidName: 'El nombre del archivo no es válido. Cámbiale el nombre e inténtalo de nuevo.',
 
   // Transacciones Financieras y Pagos
   FinancialTransaction_AddPaymentOnlyAllowedForExpense:
@@ -185,6 +189,8 @@ export const esES: ErrorDictionary = {
   ShoppingItem_DoesNotBelongToList: 'El artículo de compras no pertenece a esta lista de compras.',
   ShoppingItem_CannotBeIgnored: 'Solo los artículos pendientes se pueden descartar.',
   ShoppingItem_ImportFailed: 'Error al importar artículos de compras desde el archivo.',
+  ShoppingItem_ImportLimitExceeded:
+    'El archivo supera el límite de artículos o categorías permitidos por importación.',
   ShoppingItem_NotFound: 'Artículo de la lista de compras no encontrado.',
   ShoppingItem_NotIgnored: 'Este artículo no está descartado.',
   ShoppingItem_NotPurchased: 'Este artículo aún no ha sido marcado como comprado.',
@@ -222,7 +228,10 @@ export const esES: ErrorDictionary = {
   User_AlreadyInNest: 'Ya formas parte de este nido.',
   User_CantGenerateUsername:
     'No fue posible generar una sugerencia de nombre de usuario en este momento. Inténtalo más tarde.',
-  User_CredentialsInvalid: 'Correo o contraseña incorrectos.',
+  User_CredentialsInvalid:
+    'Correo o contraseña incorrectos. Varios intentos fallidos bloquean el acceso temporalmente — espera unos minutos e inténtalo de nuevo.',
+  User_EmailVerificationRequired:
+    'Confirma tu correo electrónico antes de crear, unirte o invitar personas a un nido.',
   User_Google_AuthenticationFailed: 'Error en la autenticación con Google.',
   User_Google_ClaimIsMissing:
     'No fue posible obtener toda la información requerida de tu cuenta de Google.',

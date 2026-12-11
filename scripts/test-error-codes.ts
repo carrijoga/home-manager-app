@@ -99,6 +99,46 @@ for (const [lang, dict] of Object.entries(dictionaries)) {
   }
 }
 
+// 2c. Códigos do contrato da Fase 5 (uploads + verificação de e-mail em ninhos) + textos preservados/atualizados.
+const PHASE5_CODES = [
+  'File_TooLarge',
+  'File_InvalidType',
+  'File_InvalidContent',
+  'File_InvalidName',
+  'ShoppingItem_ImportLimitExceeded',
+  'User_EmailVerificationRequired',
+];
+for (const [lang, dict] of Object.entries(dictionaries)) {
+  const missing = PHASE5_CODES.filter((code) => {
+    const val = (dict as Record<string, string>)[code];
+    return !val || typeof val !== 'string' || val.trim() === '';
+  });
+  if (missing.length > 0) {
+    console.error(`[FALHA] ${lang}: faltam códigos da Fase 5:`, missing);
+    failureCount += missing.length;
+  } else {
+    console.log(`[PASS] ${lang}: ${PHASE5_CODES.length} códigos da Fase 5 traduzidos.`);
+  }
+
+  // Traduções mantidas por compatibilidade mesmo quando inalcançáveis no contrato atual
+  for (const kept of ['User_AlreadyExists', 'User_AccountLocked']) {
+    const val = (dict as Record<string, string>)[kept];
+    if (!val || val.trim() === '') {
+      console.error(`[FALHA] ${lang}: tradução de ${kept} deve ser mantida.`);
+      failureCount++;
+    }
+  }
+
+  // Mensagem genérica de login menciona bloqueio temporário após tentativas repetidas
+  const credMsg = (dict as Record<string, string>)['User_CredentialsInvalid'] ?? '';
+  if (!/(bloquead|block|bloque)/i.test(credMsg)) {
+    console.error(
+      `[FALHA] ${lang}: User_CredentialsInvalid deve mencionar bloqueio temporário: "${credMsg}"`
+    );
+    failureCount++;
+  }
+}
+
 // 3. Teste de tradução por código
 console.log('\n2. Testando resolução de tradução por código estável:');
 const sampleCode = 'ShoppingList_NotFound';

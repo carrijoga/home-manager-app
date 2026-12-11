@@ -25,10 +25,14 @@ export const PasswordSchema = z
   });
 
 export const RegisterRequestSchema = z.object({
-  firstName: z.string().min(1, 'Nome é obrigatório'),
-  lastName: z.string().min(1, 'Sobrenome é obrigatório'),
-  email: z.string().email('E-mail inválido'),
-  username: z.string().min(3, 'Username deve ter pelo menos 3 caracteres'),
+  firstName: z.string().trim().min(1, 'Nome é obrigatório').max(100, 'Nome muito longo'),
+  lastName: z.string().trim().min(1, 'Sobrenome é obrigatório').max(100, 'Sobrenome muito longo'),
+  email: z.string().trim().email('E-mail inválido').max(254, 'E-mail muito longo'),
+  username: z
+    .string()
+    .trim()
+    .min(3, 'Username deve ter pelo menos 3 caracteres')
+    .max(100, 'Username muito longo'),
   password: PasswordSchema,
   locale: z.number().int().optional(),
   turnstileToken: z.string().optional(),

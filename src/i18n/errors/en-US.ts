@@ -65,6 +65,10 @@ export const enUS: ErrorDictionary = {
 
   // Files
   File_FileEmpty: 'The uploaded file is empty.',
+  File_TooLarge: 'The file exceeds the maximum allowed size.',
+  File_InvalidType: 'Unsupported file type.',
+  File_InvalidContent: 'The file content is invalid or does not match the expected format.',
+  File_InvalidName: 'The file name is invalid. Rename the file and try again.',
 
   // Financial Transactions and Payments
   FinancialTransaction_AddPaymentOnlyAllowedForExpense:
@@ -182,6 +186,8 @@ export const enUS: ErrorDictionary = {
   ShoppingItem_DoesNotBelongToList: 'Shopping item does not belong to this shopping list.',
   ShoppingItem_CannotBeIgnored: 'Only pending items can be marked as ignored.',
   ShoppingItem_ImportFailed: 'Failed to import shopping items from the file.',
+  ShoppingItem_ImportLimitExceeded:
+    'The file exceeds the maximum number of items or categories allowed per import.',
   ShoppingItem_NotFound: 'Shopping list item not found.',
   ShoppingItem_NotIgnored: 'This item is not marked as ignored.',
   ShoppingItem_NotPurchased: 'This item has not been marked as purchased yet.',
@@ -219,7 +225,10 @@ export const enUS: ErrorDictionary = {
   User_AlreadyInNest: 'You are already a member of this nest.',
   User_CantGenerateUsername:
     'Could not generate a username suggestion right now. Please try again later.',
-  User_CredentialsInvalid: 'Incorrect email or password.',
+  User_CredentialsInvalid:
+    'Incorrect e-mail or password. Repeated failed attempts temporarily block sign-in — wait a few minutes and try again.',
+  User_EmailVerificationRequired:
+    'Confirm your e-mail address before creating, joining, or inviting people to a nest.',
   User_Google_AuthenticationFailed: 'Google authentication failed.',
   User_Google_ClaimIsMissing:
     'Could not retrieve all required information from your Google account.',

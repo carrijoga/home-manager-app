@@ -129,6 +129,7 @@ const { toSafeLocalPath } = await import('@/lib/safeRedirect');
 const urlSecrets = await import('@/lib/urlSecrets');
 const { readQueryParam, stripQueryParams } = urlSecrets;
 const authService = await import('@/services/authService');
+const { getCurrentLanguage } = await import('@/i18n/language');
 const { getErrorMessageByCode } = await import('@/i18n/errors');
 const { translateUiKey } = await import('@/i18n/locales');
 const pendingInvite = await import('@/lib/pendingInvite');
@@ -141,6 +142,11 @@ const {
   RegisterRequestSchema,
 } = await import('@/schemas/auth');
 const { changePasswordSchema } = await import('@/schemas/settingsSchemas');
+const { isEmailVerificationRequiredError } = await import('@/lib/emailVerification');
+const uploadValidation = await import('@/lib/uploadValidation');
+const settingsService = await import('@/services/settingsService');
+const shoppingService = await import('@/services/shoppingService');
+const { ApiError } = await import('@/services/api/httpClient');
 
 function noTokenInStorage(...tokens: string[]) {
   for (const store of [localStore, sessionStore]) {
@@ -1477,6 +1483,242 @@ await check('invite requiring a verified e-mail is classified by code and kept',
     pendingInvite.classifyInviteError({ code: 'Nest_InviteRequiresVerifiedEmail', status: 403 }),
     'email_not_verified'
   );
+  assert.equal(
+    pendingInvite.classifyInviteError({ code: 'User_EmailVerificationRequired', status: 403 }),
+    'email_not_verified'
+  );
+});
+
+// ── Fase 5: 413 uploads, 403 User_EmailVerificationRequired, registro neutro, login, pré-checagens ──
+
+await check('HTTP 413 ErrorResponse(File_TooLarge) and bare 413 surface as normal ApiError without session expiry', async () => {
+  storeAuthTokenResponse({ accessToken: 'ALIVE-413', accessTokenExpiresAtUtc: isoIn(600_000) });
+
+  // 1) JSON ErrorResponse(File_TooLarge, 413) from API
+  handler = () => json({ code: 'File_TooLarge', message: 'File exceeds size limit.', status: 413 }, 413);
+  const form1 = new FormData();
+  form1.append('file', new Blob(['x'], { type: 'image/png' }), 'big.png');
+  await assert.rejects(
+    () => httpClient.postForm('/api/users/me/profile-picture', form1),
+    (err: unknown) => {
+      assert.ok(err instanceof ApiError);
+      assert.equal(err.status, 413);
+      assert.equal(err.code, 'File_TooLarge');
+      assert.equal(err.message, getErrorMessageByCode('File_TooLarge', getCurrentLanguage()));
+      return true;
+    }
+  );
+
+  // 2) Bare 413 from proxy/edge without JSON body still gets File_TooLarge translated message
+  handler = () => new Response('', { status: 413 });
+  const form2 = new FormData();
+  form2.append('file', new Blob(['x'], { type: 'text/csv' }), 'big.csv');
+  await assert.rejects(
+    () => httpClient.postForm('/api/shopping-item/list-1/upload', form2),
+    (err: unknown) => {
+      assert.ok(err instanceof ApiError);
+      assert.equal(err.status, 413);
+      assert.equal(err.message, getErrorMessageByCode('File_TooLarge', getCurrentLanguage()));
+      return true;
+    }
+  );
+
+  assert.equal(refreshCalls().length, 0, '413 must never trigger token refresh');
+  assert.equal(expiredEvents, 0, '413 must never expire session');
+  assert.equal(authSession.getAccessToken(), 'ALIVE-413');
+});
+
+await check('HTTP 403 User_EmailVerificationRequired on gated nest routes never logs out or expires session', async () => {
+  storeAuthTokenResponse({ accessToken: 'UNVERIFIED-SESSION', accessTokenExpiresAtUtc: isoIn(600_000) });
+  handler = () =>
+    json(
+      { code: 'User_EmailVerificationRequired', message: 'E-mail verification required.', status: 403 },
+      403
+    );
+
+  const gatedCalls: Array<() => Promise<unknown>> = [
+    () => httpClient.post('/api/nests/create', { name: 'Casa' }),
+    () => httpClient.post('/api/nests/join/ABC123'),
+    () => httpClient.get('/api/nests/code', 'nest-1'),
+    () => httpClient.post('/api/nests/regenerate-code', undefined, { nestId: 'nest-1' }),
+    () => httpClient.post('/api/nests/invite/a%40b.co', undefined, { nestId: 'nest-1' }),
+    () => httpClient.post('/api/nests/resend-invite/inv-1', undefined, { nestId: 'nest-1' }),
+  ];
+
+  for (const call of gatedCalls) {
+    await assert.rejects(call, (err: unknown) => {
+      assert.ok(err instanceof ApiError);
+      assert.equal(err.status, 403);
+      assert.equal(err.code, 'User_EmailVerificationRequired');
+      assert.equal(isEmailVerificationRequiredError(err), true);
+      assert.equal(
+        err.message,
+        getErrorMessageByCode('User_EmailVerificationRequired', getCurrentLanguage())
+      );
+      return true;
+    });
+  }
+
+  assert.equal(refreshCalls().length, 0, '403 User_EmailVerificationRequired must not trigger refresh');
+  assert.equal(expiredEvents, 0, '403 User_EmailVerificationRequired must not fire auth:session-expired');
+  assert.equal(authSession.getAccessToken(), 'UNVERIFIED-SESSION', 'in-memory token must survive 403');
+
+  // Negative cases for isEmailVerificationRequiredError
+  assert.equal(isEmailVerificationRequiredError({ code: 'Nest_InviteRequiresVerifiedEmail', status: 403 }), true);
+  assert.equal(isEmailVerificationRequiredError({ code: 'Auth_CsrfValidationFailed', status: 403 }), false);
+  assert.equal(isEmailVerificationRequiredError({ code: 'Nest_InsufficientRole', status: 400 }), false);
+  assert.equal(isEmailVerificationRequiredError(null), false);
+
+  // UI wiring: modals reuse EmailVerificationNotice + resendVerificationEmail
+  for (const rel of ['src/components/modals/CreateNestModal.tsx', 'src/components/modals/NestManagerModal.tsx']) {
+    const src = read(rel);
+    assert.match(src, /EmailVerificationNotice/, `${rel} must render EmailVerificationNotice`);
+    assert.match(src, /isEmailVerificationRequiredError/, `${rel} must classify User_EmailVerificationRequired`);
+  }
+  assert.match(read('src/components/common/EmailVerificationNotice.tsx'), /resendVerificationEmail\(\)/);
+});
+
+await check('register: 201 empty body does not auto-login or create session; UI uses neutral check-email copy', async () => {
+  handler = () => new Response(null, { status: 201 });
+  const result = await authService.register({
+    firstName: 'Ana',
+    lastName: 'Silva',
+    username: 'ana.silva',
+    email: 'ana@example.com',
+    password: 'a very strong passphrase 123',
+    locale: 1,
+  });
+  assert.equal(result, undefined, '201 empty body returns void');
+  assert.equal(authSession.getAccessToken(), null, 'register must NEVER create a session or auto-login');
+  assert.equal(refreshCalls().length, 0);
+  noTokenInStorage('ana@example.com');
+
+  // API input bounds mirrored in schema
+  const valid = {
+    firstName: 'Ana',
+    lastName: 'Silva',
+    username: 'ana',
+    email: 'ana@example.com',
+    password: 'a very strong passphrase 123',
+  };
+  assert.equal(RegisterRequestSchema.safeParse({ ...valid, firstName: 'x'.repeat(101) }).success, false);
+  assert.equal(RegisterRequestSchema.safeParse({ ...valid, lastName: 'x'.repeat(101) }).success, false);
+  assert.equal(RegisterRequestSchema.safeParse({ ...valid, username: 'x'.repeat(101) }).success, false);
+  assert.equal(RegisterRequestSchema.safeParse({ ...valid, email: `${'a'.repeat(246)}@test.com` }).success, false);
+
+  // UI neutral post-registration state across all 3 locales; no account-created claim or User_AlreadyExists dependency
+  const registerSrc = read('src/pages/Register.tsx');
+  assert.ok(!registerSrc.includes('Conta criada com sucesso'), 'Register.tsx must not claim account was created');
+  assert.ok(!registerSrc.includes('User_AlreadyExists'), 'Register.tsx must not depend on User_AlreadyExists');
+  assert.match(registerSrc, /auth\.registerSubmittedTitle/);
+  assert.match(registerSrc, /auth\.registerSubmittedDescription/);
+  for (const lang of ['pt-BR', 'en-US', 'es-ES'] as const) {
+    const title = translateUiKey('auth.registerSubmittedTitle', lang);
+    const desc = translateUiKey('auth.registerSubmittedDescription', lang);
+    assert.match(title, /e-?mail|correo/i, `registerSubmittedTitle (${lang}) must refer to e-mail`);
+    assert.ok(!/(criada|created|creada)/i.test(`${title} ${desc}`), `neutral copy (${lang}) must not claim creation`);
+  }
+});
+
+await check('login: User_CredentialsInvalid mentions temporary lockout and UI does not branch on User_AccountLocked', async () => {
+  handler = () => json({ code: 'User_CredentialsInvalid', message: 'Invalid credentials.', status: 400 }, 400);
+  await assert.rejects(
+    () => authService.login({ usernameOrEmail: 'locked@example.com', password: 'correct-password' }),
+    (err: unknown) => {
+      assert.ok(err instanceof ApiError);
+      assert.equal(err.status, 400);
+      assert.equal(err.code, 'User_CredentialsInvalid');
+      assert.match(err.message, /bloquead|block|bloque/i);
+      return true;
+    }
+  );
+  assert.equal(authSession.getAccessToken(), null);
+  assert.equal(refreshCalls().length, 0);
+
+  for (const lang of ['pt-BR', 'en-US', 'es-ES'] as const) {
+    assert.match(getErrorMessageByCode('User_CredentialsInvalid', lang) ?? '', /bloquead|block|bloque/i);
+    assert.ok(getErrorMessageByCode('User_AccountLocked', lang), `User_AccountLocked translation kept (${lang})`);
+    assert.ok(getErrorMessageByCode('User_AlreadyExists', lang), `User_AlreadyExists translation kept (${lang})`);
+  }
+
+  const walk = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) =>
+      d.isDirectory() ? walk(path.join(dir, d.name)) : [path.join(dir, d.name)]
+    );
+  for (const dir of ['src/pages', 'src/components']) {
+    for (const fullPath of walk(path.join(rootDir, dir))) {
+      if (!/\.(ts|tsx)$/.test(fullPath)) continue;
+      const content = fs.readFileSync(fullPath, 'utf8');
+      assert.ok(!content.includes('User_AccountLocked'), `${fullPath} must not depend on User_AccountLocked`);
+      assert.ok(!content.includes('User_AlreadyExists'), `${fullPath} must not depend on User_AlreadyExists`);
+    }
+  }
+});
+
+await check('upload pre-checks mirror API policy (attachment 10 MiB, profile 5 MiB, shopping CSV 2 MiB) and block oversize network calls', async () => {
+  const MiB = 1024 * 1024;
+  const { validateUploadFile } = uploadValidation;
+
+  // Attachment policy (10 MiB; PDF/PNG/JPEG/GIF/WebP)
+  assert.deepEqual(validateUploadFile({ name: 'receipt.pdf', size: 10 * MiB, type: 'application/pdf' }, 'attachment'), { ok: true });
+  assert.deepEqual(validateUploadFile({ name: 'photo.webp', size: 1024, type: 'image/webp' }, 'attachment'), { ok: true });
+  assert.deepEqual(validateUploadFile({ name: 'receipt.pdf', size: 10 * MiB + 1, type: 'application/pdf' }, 'attachment'), { ok: false, code: 'File_TooLarge' });
+  assert.deepEqual(validateUploadFile({ name: 'empty.pdf', size: 0, type: 'application/pdf' }, 'attachment'), { ok: false, code: 'File_FileEmpty' });
+  assert.deepEqual(validateUploadFile({ name: 'script.svg', size: 100, type: 'image/svg+xml' }, 'attachment'), { ok: false, code: 'File_InvalidType' });
+  assert.deepEqual(validateUploadFile({ name: 'spoof.png', size: 100, type: 'application/pdf' }, 'attachment'), { ok: false, code: 'File_InvalidType' });
+  assert.deepEqual(validateUploadFile({ name: 'CON.pdf', size: 100, type: 'application/pdf' }, 'attachment'), { ok: false, code: 'File_InvalidName' });
+  assert.deepEqual(validateUploadFile({ name: '.hidden.png', size: 100, type: 'image/png' }, 'attachment'), { ok: false, code: 'File_InvalidName' });
+  assert.deepEqual(validateUploadFile({ name: 'bad\u0000name.png', size: 100, type: 'image/png' }, 'attachment'), { ok: false, code: 'File_InvalidName' });
+
+  // Profile picture policy (5 MiB; PNG/JPEG/GIF/WebP only — no PDF)
+  assert.deepEqual(validateUploadFile({ name: 'avatar.jpg', size: 5 * MiB, type: 'image/jpeg' }, 'profilePicture'), { ok: true });
+  assert.deepEqual(validateUploadFile({ name: 'avatar.jpg', size: 5 * MiB + 1, type: 'image/jpeg' }, 'profilePicture'), { ok: false, code: 'File_TooLarge' });
+  assert.deepEqual(validateUploadFile({ name: 'doc.pdf', size: 1024, type: 'application/pdf' }, 'profilePicture'), { ok: false, code: 'File_InvalidType' });
+  assert.deepEqual(validateUploadFile({ name: 'vec.svg', size: 1024, type: 'image/svg+xml' }, 'profilePicture'), { ok: false, code: 'File_InvalidType' });
+
+  // Shopping CSV policy (2 MiB; .csv only — no .txt/.xlsx)
+  assert.deepEqual(validateUploadFile({ name: 'items.csv', size: 2 * MiB, type: 'text/csv' }, 'shoppingCsv'), { ok: true });
+  assert.deepEqual(validateUploadFile({ name: 'items.csv', size: 512, type: 'application/vnd.ms-excel' }, 'shoppingCsv'), { ok: true });
+  assert.deepEqual(validateUploadFile({ name: 'items.csv', size: 512, type: '' }, 'shoppingCsv'), { ok: true });
+  assert.deepEqual(validateUploadFile({ name: 'items.csv', size: 2 * MiB + 1, type: 'text/csv' }, 'shoppingCsv'), { ok: false, code: 'File_TooLarge' });
+  assert.deepEqual(validateUploadFile({ name: 'items.txt', size: 512, type: 'text/plain' }, 'shoppingCsv'), { ok: false, code: 'File_InvalidType' });
+  assert.deepEqual(validateUploadFile({ name: 'items.xlsx', size: 512, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }, 'shoppingCsv'), { ok: false, code: 'File_InvalidType' });
+
+  // Service-level enforcement: oversize/invalid files NEVER hit fetch; valid files send FormData via postForm
+  handler = () => new Response(null, { status: 200 });
+  const fakeFile = (name: string, size: number, type: string): File =>
+    Object.defineProperty(new File(['x'], name, { type }), 'size', { value: size });
+
+  await assert.rejects(
+    () => settingsService.uploadAvatar(fakeFile('huge.png', 5 * MiB + 1, 'image/png')),
+    (err: unknown) => err instanceof ApiError && err.code === 'File_TooLarge' && err.status === 413
+  );
+  await assert.rejects(
+    () => settingsService.uploadAvatar(fakeFile('doc.pdf', 1024, 'application/pdf')),
+    (err: unknown) => err instanceof ApiError && err.code === 'File_InvalidType'
+  );
+  await assert.rejects(
+    () => shoppingService.uploadShoppingItems('list-1', fakeFile('huge.csv', 2 * MiB + 1, 'text/csv')),
+    (err: unknown) => err instanceof ApiError && err.code === 'File_TooLarge' && err.status === 413
+  );
+  await assert.rejects(
+    () => shoppingService.uploadShoppingItems('list-1', fakeFile('list.txt', 100, 'text/plain')),
+    (err: unknown) => err instanceof ApiError && err.code === 'File_InvalidType'
+  );
+  assert.equal(calls.length, 0, 'invalid/oversize files must NEVER send an HTTP request');
+
+  // Valid profile picture sends FormData (not JSON.stringify)
+  await settingsService.uploadAvatar(new File(['png'], 'avatar.png', { type: 'image/png' }));
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].url.endsWith('/api/users/me/profile-picture'));
+  assert.ok(calls[0].body instanceof FormData, 'uploadAvatar must send FormData via postForm');
+
+  // Valid shopping CSV sends FormData
+  handler = () => new Response(null, { status: 201 });
+  await shoppingService.uploadShoppingItems('list-1', new File(['a;1'], 'items.csv', { type: 'text/csv' }), 'nest-1');
+  assert.equal(calls.length, 2);
+  assert.ok(calls[1].url.endsWith('/api/shopping-item/list-1/upload'));
+  assert.ok(calls[1].body instanceof FormData, 'uploadShoppingItems must send FormData');
 });
 
 if (failures > 0) {

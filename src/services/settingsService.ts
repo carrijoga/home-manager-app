@@ -1,5 +1,6 @@
 import { KOBOYO_FACE_SLUGS } from '@/constants/koboyoAvatars';
 import { languageToApiLocale, type SupportedLanguage } from '@/i18n';
+import { assertValidUploadFile } from '@/lib/uploadValidation';
 import type {
   ChangePasswordData,
   UpdateUserConfigurationRequest,
@@ -87,6 +88,7 @@ export async function changeAvatarSlug(avatarSlug: string): Promise<void> {
 }
 
 export async function uploadAvatar(file: File): Promise<void> {
+  assertValidUploadFile(file, 'profilePicture');
   if (isMock) {
     await delay(100);
     MOCK_USER_PROFILE.profilePictureUrl = URL.createObjectURL(file);
@@ -94,7 +96,7 @@ export async function uploadAvatar(file: File): Promise<void> {
   }
   const formData = new FormData();
   formData.append('file', file);
-  await httpClient.post(ENDPOINTS.users.profilePicture, formData);
+  await httpClient.postForm<void>(ENDPOINTS.users.profilePicture, formData);
 }
 
 export async function removeAvatar(): Promise<void> {

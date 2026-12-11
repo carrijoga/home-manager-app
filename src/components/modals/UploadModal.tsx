@@ -10,12 +10,15 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { FileUpload } from '@/components/ui/file-upload';
+import { useTranslation } from '@/hooks/useTranslation';
+import type { UploadPolicyKey } from '@/lib/uploadValidation';
 
 interface UploadModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title?: string;
   description?: string;
+  policy?: UploadPolicyKey;
   accept?: string;
   maxSize?: number; // em bytes
   onConfirm: (file: File) => Promise<void> | void;
@@ -25,13 +28,15 @@ interface UploadModalProps {
 export function UploadModal({
   open,
   onOpenChange,
-  title = 'Upload de Arquivo',
-  description = 'Selecione ou arraste o arquivo que deseja enviar.',
+  title,
+  description,
+  policy,
   accept,
   maxSize,
   onConfirm,
   isLoading,
 }: UploadModalProps) {
+  const { t } = useTranslation();
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
 
   React.useEffect(() => {
@@ -45,18 +50,22 @@ export function UploadModal({
     await onConfirm(selectedFile);
   };
 
+  const resolvedTitle = title ?? t('upload.defaultTitle');
+  const resolvedDescription = description ?? t('upload.defaultDescription');
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md w-[95vw] rounded-2xl">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description && <DialogDescription>{description}</DialogDescription>}
+          <DialogTitle>{resolvedTitle}</DialogTitle>
+          {resolvedDescription && <DialogDescription>{resolvedDescription}</DialogDescription>}
         </DialogHeader>
-        
+
         <div className="py-2">
           <FileUpload
             selectedFile={selectedFile}
             onFileSelect={setSelectedFile}
+            policy={policy}
             accept={accept}
             maxSize={maxSize}
             disabled={isLoading}
@@ -71,7 +80,7 @@ export function UploadModal({
             onClick={() => onOpenChange(false)}
             disabled={isLoading}
           >
-            Cancelar
+            {t('common.cancel')}
           </Button>
           <Button
             type="button"
@@ -79,7 +88,7 @@ export function UploadModal({
             onClick={handleConfirm}
             disabled={!selectedFile || isLoading}
           >
-            {isLoading ? 'Enviando...' : 'Confirmar'}
+            {isLoading ? t('upload.sending') : t('common.confirm')}
           </Button>
         </DialogFooter>
       </DialogContent>

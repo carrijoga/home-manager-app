@@ -121,18 +121,21 @@ export async function checkSession(): Promise<boolean> {
 
 // ── Autenticação ──────────────────────────────────────────────────────────────
 
-export async function register(payload: RegisterRequest): Promise<{ message: string }> {
+/**
+ * Cadastro sem oráculo de existência de conta: a API responde 201 com corpo vazio tanto para
+ * e-mail novo quanto para e-mail já cadastrado, sem criar sessão nem emitir cookies/tokens.
+ */
+export async function register(payload: RegisterRequest): Promise<void> {
   if (DATA_MODE === 'mock') {
-    return new Promise((resolve) =>
-      setTimeout(() => resolve({ message: 'Conta criada com sucesso!' }), 100)
-    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return;
   }
   RegisterRequestSchema.parse(payload);
   const registerHeaders: Record<string, string> = {};
   if (payload.turnstileToken) {
     registerHeaders['cf-turnstile-response'] = payload.turnstileToken;
   }
-  return httpClient.post<{ message: string }>(ENDPOINTS.auth.register, payload, {
+  await httpClient.post<void>(ENDPOINTS.auth.register, payload, {
     skipRefresh: true,
     headers: registerHeaders,
   });

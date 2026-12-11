@@ -63,6 +63,10 @@ export const ptBR: ErrorDictionary = {
 
   // Arquivos
   File_FileEmpty: 'O arquivo enviado está vazio.',
+  File_TooLarge: 'O arquivo excede o tamanho máximo permitido.',
+  File_InvalidType: 'Tipo de arquivo não suportado.',
+  File_InvalidContent: 'O conteúdo do arquivo é inválido ou não corresponde ao formato esperado.',
+  File_InvalidName: 'O nome do arquivo é inválido. Renomeie o arquivo e tente novamente.',
 
   // Transações Financeiras e Pagamentos
   FinancialTransaction_AddPaymentOnlyAllowedForExpense:
@@ -183,6 +187,8 @@ export const ptBR: ErrorDictionary = {
   ShoppingItem_DoesNotBelongToList: 'O item de compras não pertence a esta lista de compras.',
   ShoppingItem_CannotBeIgnored: 'Apenas itens pendentes podem ser desconsiderados.',
   ShoppingItem_ImportFailed: 'Falha ao importar itens de compras a partir do arquivo.',
+  ShoppingItem_ImportLimitExceeded:
+    'O arquivo excede o limite de itens ou categorias permitidos por importação.',
   ShoppingItem_NotFound: 'Item da lista de compras não encontrado.',
   ShoppingItem_NotIgnored: 'Este item não está desconsiderado.',
   ShoppingItem_NotPurchased: 'Este item ainda não foi marcado como comprado.',
@@ -219,7 +225,10 @@ export const ptBR: ErrorDictionary = {
   User_AlreadyInNest: 'Você já faz parte deste ninho.',
   User_CantGenerateUsername:
     'Não foi possível gerar uma sugestão de username no momento. Tente novamente mais tarde.',
-  User_CredentialsInvalid: 'E-mail ou senha incorretos.',
+  User_CredentialsInvalid:
+    'E-mail ou senha incorretos. Após várias tentativas sem sucesso, o acesso é bloqueado temporariamente — aguarde alguns minutos e tente novamente.',
+  User_EmailVerificationRequired:
+    'Confirme o seu e-mail antes de criar, entrar ou convidar pessoas para um ninho.',
   User_Google_AuthenticationFailed: 'Falha na autenticação com a conta Google.',
   User_Google_ClaimIsMissing:
     'Não foi possível obter todas as informações necessárias da sua conta Google.',

@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Lock,
   Mail,
+  MailCheck,
   User,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -25,6 +26,7 @@ import { getPendingInviteCode, setPendingInviteToken, withoutParams } from '@/li
 import { RegisterRequestSchema } from '@/schemas/auth';
 import { DATA_MODE } from '@/services/api/config';
 import * as authService from '@/services/authService';
+import { resolveErrorMessage } from '@/utils/errorUtils';
 
 // O Turnstile só é exigido contra a API real; o modo mock dispensa o captcha.
 const isApiMode = DATA_MODE === 'api';
@@ -72,6 +74,8 @@ function Register() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [activeSlide, setActiveSlide] = useState(0);
+  const [registrationSubmitted, setRegistrationSubmitted] = useState(false);
+  const [postRegisterLoginUrl, setPostRegisterLoginUrl] = useState('/login');
 
   // Turnstile Widget Ref & State
   const turnstileRef = useRef<TurnstileWidgetRef>(null);
@@ -171,28 +175,25 @@ function Register() {
     const { confirmPassword: _, ...payload } = data;
     try {
       const activeToken = turnstileToken || turnstileRef.current?.getResponse();
-      const response = await authService.register({
+      await authService.register({
         ...payload,
         turnstileToken: activeToken,
         locale: languageToApiLocale(getCurrentLanguage()),
       });
-      const message = response?.message || 'Conta criada com sucesso!';
-      toast.success(message);
 
       const searchInviteCode = new URLSearchParams(window.location.search).get('inviteCode');
       const pendingInviteCode = searchInviteCode || getPendingInviteCode();
 
       // A pending invite token stays in sessionStorage; Login sends the user on to /invite.
-      let loginUrl = '/login';
-      if (pendingInviteCode) {
-        loginUrl = `/login?inviteCode=${encodeURIComponent(pendingInviteCode)}`;
-      }
-
-      setTimeout(() => navigate(loginUrl, { replace: true }), 1200);
+      const loginUrl = pendingInviteCode
+        ? `/login?inviteCode=${encodeURIComponent(pendingInviteCode)}`
+        : '/login';
+      setPostRegisterLoginUrl(loginUrl);
+      setRegistrationSubmitted(true);
     } catch (err) {
       turnstileRef.current?.reset();
       setTurnstileToken('');
-      const message = err instanceof Error ? err.message : 'Não foi possível finalizar o registro.';
+      const message = resolveErrorMessage(err, 'Não foi possível finalizar o registro.');
       toast.error(message);
     }
   };
@@ -279,6 +280,29 @@ function Register() {
         {/* Right Column: Registration Form (12 cols on mobile, 6 cols on lg) */}
         <div className="flex flex-col justify-between bg-card p-5 sm:p-7 lg:col-span-6 lg:px-10 lg:py-5 xl:py-7">
           <div className="mx-auto my-auto w-full max-w-sm">
+            {registrationSubmitted ? (
+              <div className="space-y-5 text-center" role="status" aria-live="polite">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                  <MailCheck className="h-7 w-7" aria-hidden="true" />
+                </div>
+                <div className="space-y-2">
+                  <h1 className="font-display text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+                    {t('auth.registerSubmittedTitle')}
+                  </h1>
+                  <p className="text-sm leading-relaxed text-muted-foreground">
+                    {t('auth.registerSubmittedDescription')}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  onClick={() => navigate(postRegisterLoginUrl, { replace: true })}
+                  className="h-10 w-full text-sm font-semibold"
+                >
+                  {t('auth.goToLogin')}
+                </Button>
+              </div>
+            ) : (
+            <>
             {/* Logo & Header */}
             <div className="mb-3 flex flex-col items-center text-center sm:mb-4">
               <div className="mb-1">
@@ -486,6 +510,8 @@ function Register() {
                 </Link>
               </p>
             </div>
+            </>
+            )}
           </div>
         </div>
 

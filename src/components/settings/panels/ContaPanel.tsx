@@ -16,6 +16,12 @@ import {
   Separator,
 } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
+import { useTranslation } from '@/hooks/useTranslation';
+import {
+  getUploadValidationMessage,
+  UPLOAD_POLICIES,
+  validateUploadFile,
+} from '@/lib/uploadValidation';
 import {
   type UpdateProfileData,
   updateProfileSchema,
@@ -23,9 +29,11 @@ import {
   updateUsernameSchema,
 } from '@/schemas/settingsSchemas';
 import * as settingsService from '@/services/settingsService';
+import { resolveErrorMessage } from '@/utils/errorUtils';
 
 export function ContaPanel() {
   const { user, loadUserProfile } = useApp();
+  const { t } = useTranslation();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
@@ -54,14 +62,20 @@ export function ContaPanel() {
 
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    const validation = validateUploadFile(file, 'profilePicture');
+    if (!validation.ok) {
+      toast.error(getUploadValidationMessage(validation.code));
+      return;
+    }
     setIsUploadingAvatar(true);
     try {
       await settingsService.uploadAvatar(file);
       await loadUserProfile();
       toast.success('Foto de perfil atualizada!');
-    } catch {
-      toast.error('Erro ao enviar foto.');
+    } catch (err) {
+      toast.error(resolveErrorMessage(err, t('upload.profilePictureError')));
     } finally {
       setIsUploadingAvatar(false);
     }
@@ -153,7 +167,8 @@ export function ContaPanel() {
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
-                Escolha uma das ilustrações ou faça upload de uma foto própria.
+                Escolha uma das ilustrações ou faça upload de uma foto própria.{' '}
+                {t('upload.profilePictureHint')}
               </p>
             </div>
           </div>
@@ -177,7 +192,7 @@ export function ContaPanel() {
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept={UPLOAD_POLICIES.profilePicture.accept}
             className="hidden"
             onChange={handleAvatarChange}
           />

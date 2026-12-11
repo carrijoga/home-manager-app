@@ -26,6 +26,7 @@ import * as React from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 
+import { EmailVerificationNotice } from '@/components/common/EmailVerificationNotice';
 import {
   AvatarWithPresence,
   OnlineStatusPill,
@@ -57,6 +58,7 @@ import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { useTranslation } from '@/hooks/useTranslation';
 import { getCurrentLanguage } from '@/i18n/language';
 import { cardVariants, pageVariants, transitions } from '@/lib/animations';
+import { isEmailVerificationRequiredError } from '@/lib/emailVerification';
 import { CURATED_NEST_ICONS, getIconComponent, KOBOYO_NEST_ICONS } from '@/lib/nestIcons';
 import { cn } from '@/lib/utils';
 import { InviteStatus, NestRole } from '@/schemas/enums';
@@ -473,7 +475,10 @@ function NestListPanel({
 type CreateFormValues = { name: string; description: string; icon?: string | null };
 
 function CreateNestForm({ onSuccess, onCancel }: { onSuccess: () => void; onCancel: () => void }) {
-  const { createNest } = useApp();
+  const { user, createNest, loadUserProfile } = useApp();
+  const [verificationRequired, setVerificationRequired] = React.useState(
+    () => user?.emailVerified === false
+  );
   const {
     register,
     handleSubmit,
@@ -492,15 +497,24 @@ function CreateNestForm({ onSuccess, onCancel }: { onSuccess: () => void; onCanc
   const onSubmit = async (data: CreateFormValues) => {
     try {
       await createNest(data);
+      setVerificationRequired(false);
+      if (user?.emailVerified === false) {
+        loadUserProfile().catch(() => {});
+      }
       toast.success('Ninho criado com sucesso!');
       onSuccess();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Erro ao criar ninho.');
+      if (isEmailVerificationRequiredError(e)) {
+        setVerificationRequired(true);
+      }
+      toast.error(resolveErrorMessage(e, 'Erro ao criar ninho.'));
     }
   };
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 pt-1">
+      {verificationRequired && <EmailVerificationNotice />}
+
       {/* Live Preview Card */}
       <div className="rounded-xl border border-primary/25 bg-gradient-to-br from-primary/10 via-primary/5 to-transparent p-4 shadow-2xs">
         <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80 mb-2.5">
@@ -578,9 +592,12 @@ function CreateNestForm({ onSuccess, onCancel }: { onSuccess: () => void; onCanc
 // ── Join By Code Form ─────────────────────────────────────────────────────────
 
 function JoinByCodeForm({ onSuccess, onCancel }: { onSuccess: () => void; onCancel: () => void }) {
-  const { refreshNests } = useApp();
+  const { user, refreshNests, loadUserProfile } = useApp();
   const [code, setCode] = React.useState('');
   const [isSubmitting, setIsSubmitting] = React.useState(false);
+  const [verificationRequired, setVerificationRequired] = React.useState(
+    () => user?.emailVerified === false
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -589,10 +606,17 @@ function JoinByCodeForm({ onSuccess, onCancel }: { onSuccess: () => void; onCanc
     setIsSubmitting(true);
     try {
       await nestService.joinNestByCode(cleanCode);
+      setVerificationRequired(false);
       await refreshNests();
+      if (user?.emailVerified === false) {
+        loadUserProfile().catch(() => {});
+      }
       toast.success('Você entrou no ninho com sucesso!');
       onSuccess();
     } catch (err) {
+      if (isEmailVerificationRequiredError(err)) {
+        setVerificationRequired(true);
+      }
       toast.error(resolveErrorMessage(err, 'Erro ao entrar no ninho por código.'));
     } finally {
       setIsSubmitting(false);
@@ -601,6 +625,8 @@ function JoinByCodeForm({ onSuccess, onCancel }: { onSuccess: () => void; onCanc
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4 pt-1">
+      {verificationRequired && <EmailVerificationNotice />}
+
       <div className="rounded-xl border border-primary/20 bg-gradient-to-br from-primary/10 via-primary/5 to-transparent p-5 text-center shadow-2xs">
         <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-primary/10 border border-primary/20 text-primary mb-3 shadow-2xs">
           <KeyRound className="size-6" />
@@ -811,7 +837,7 @@ function InfoPanel({
 // ── Members Panel ─────────────────────────────────────────────────────────────
 
 function MembersPanel({ nest }: { nest: AppUserNest }) {
-  const { user } = useApp();
+  const { user, loadUserProfile } = useApp();
   const { t } = useTranslation();
   const [members, setMembers] = React.useState<NestMember[]>([]);
   const [invites, setInvites] = React.useState<NestInvite[]>([]);
@@ -827,6 +853,9 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
   const [nestCode, setNestCode] = React.useState<string | null>(null);
   const [loadingCode, setLoadingCode] = React.useState(false);
   const [regeneratingCode, setRegeneratingCode] = React.useState(false);
+  const [verificationRequired, setVerificationRequired] = React.useState(
+    () => user?.emailVerified === false
+  );
 
   const isOwner = nest.role === NestRole.Owner;
   const isAdmin = nest.role === NestRole.Admin;
@@ -835,18 +864,32 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
   const canManage = isOwner || isAdmin;
   const canInvite = canManage;
 
+  // loadUserProfile is recreated on every AppContext render; keep it in a ref so fetchNestCode stays
+  // stable and GET /api/nests/code is not refetched on unrelated context changes.
+  const loadUserProfileRef = React.useRef(loadUserProfile);
+  loadUserProfileRef.current = loadUserProfile;
+
   const fetchNestCode = React.useCallback(async () => {
     if (!canManage) return;
     setLoadingCode(true);
     try {
       const code = await nestService.getNestCode(nest.nestId);
       setNestCode(code);
+      setVerificationRequired(false);
+      if (user?.emailVerified === false) {
+        loadUserProfileRef.current().catch(() => {});
+      }
     } catch (e) {
-      toast.error(resolveErrorMessage(e, 'Erro ao carregar código do ninho.'));
+      if (isEmailVerificationRequiredError(e)) {
+        setNestCode(null);
+        setVerificationRequired(true);
+      } else {
+        toast.error(resolveErrorMessage(e, 'Erro ao carregar código do ninho.'));
+      }
     } finally {
       setLoadingCode(false);
     }
-  }, [nest.nestId, canManage]);
+  }, [nest.nestId, canManage, user?.emailVerified]);
 
   const reloadInvites = React.useCallback(async () => {
     if (!canManage) return;
@@ -862,8 +905,15 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
     try {
       const newCode = await nestService.regenerateNestCode(nest.nestId);
       setNestCode(newCode);
+      setVerificationRequired(false);
+      if (user?.emailVerified === false) {
+        loadUserProfile().catch(() => {});
+      }
       toast.success('Novo código gerado com sucesso!');
     } catch (e) {
+      if (isEmailVerificationRequiredError(e)) {
+        setVerificationRequired(true);
+      }
       toast.error(resolveErrorMessage(e, 'Erro ao regenerar código.'));
     } finally {
       setRegeneratingCode(false);
@@ -961,6 +1011,7 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
     try {
       await nestService.inviteMember(email, nest.nestId);
       setInviteEmail('');
+      setVerificationRequired(false);
       toast.success(`Convite enviado para ${email}`);
       // Reload so the list shows the real invite id, status and expiry from the API.
       await reloadInvites();
@@ -971,7 +1022,10 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
         toast.warning(resolveErrorMessage(e));
         await reloadInvites();
       } else {
-        // Includes NestInvite_InvalidEmail and Nest_AlreadyInvited, translated by code.
+        if (isEmailVerificationRequiredError(e)) {
+          setVerificationRequired(true);
+        }
+        // Includes NestInvite_InvalidEmail, Nest_AlreadyInvited and User_EmailVerificationRequired.
         toast.error(resolveErrorMessage(e, 'Erro ao enviar convite.'));
       }
     } finally {
@@ -983,6 +1037,7 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
     setBusyInviteId(invite.nestInviteId);
     try {
       await nestService.resendInvite(invite.nestInviteId, nest.nestId);
+      setVerificationRequired(false);
       toast.success(t('nestInvites.resent', { email: invite.email }));
       await reloadInvites();
     } catch (e) {
@@ -991,6 +1046,9 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
         toast.warning(resolveErrorMessage(e));
         await reloadInvites();
       } else {
+        if (isEmailVerificationRequiredError(e)) {
+          setVerificationRequired(true);
+        }
         toast.error(resolveErrorMessage(e, t('nestInvites.resendError')));
       }
     } finally {
@@ -1138,6 +1196,9 @@ function MembersPanel({ nest }: { nest: AppUserNest }) {
         {canManage && (
         <>
         <Separator className="bg-border/60" />
+        {verificationRequired && (
+          <EmailVerificationNotice onRetry={fetchNestCode} />
+        )}
         <div className="rounded-2xl border border-primary/25 bg-gradient-to-br from-primary/10 via-primary/5 to-transparent p-5 space-y-4 shadow-2xs">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-3">

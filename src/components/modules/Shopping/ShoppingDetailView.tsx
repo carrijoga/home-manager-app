@@ -142,7 +142,7 @@ interface ShoppingDetailViewProps {
 }
 
 export function ShoppingDetailView(props: ShoppingDetailViewProps) {
-  const { language } = useTranslation();
+  const { language, t } = useTranslation();
   const { state: sidebarState, isMobile } = useSidebar();
   const {
     detailData,
@@ -369,13 +369,17 @@ export function ShoppingDetailView(props: ShoppingDetailViewProps) {
         open={showUploadModal}
         onOpenChange={setShowUploadModal}
         onConfirm={async (file: File) => {
-          await onUploadFile(file);
-          setShowUploadModal(false);
+          try {
+            await onUploadFile(file);
+            setShowUploadModal(false);
+          } catch {
+            // Toast already shown by useShoppingActions; keep modal open so user can pick another file.
+          }
         }}
         isLoading={isUploading}
-        accept=".csv,.txt"
-        title="Importar Itens"
-        description="Selecione ou arraste um arquivo CSV ou TXT para importar produtos para sua lista de compras."
+        policy="shoppingCsv"
+        title={t('upload.shoppingImportTitle')}
+        description={t('upload.shoppingImportDescription')}
       />
       {/* Item list */}
       {isLoadingDetail ? (

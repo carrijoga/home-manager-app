@@ -397,7 +397,12 @@ async function parseResponse<T>(response: Response): Promise<T> {
       displayMessage = getRateLimitMessage(currentLang);
     }
 
-    // 4. Fallback genérico no idioma ativo
+    // 4. Se for 413 (Payload Too Large) sem código/mensagem (ex.: proxy/edge), usa File_TooLarge
+    if (!displayMessage && status === 413) {
+      displayMessage = getErrorMessageByCode('File_TooLarge', currentLang);
+    }
+
+    // 5. Fallback genérico no idioma ativo
     if (!displayMessage) {
       displayMessage = getDefaultErrorMessage(currentLang);
     }

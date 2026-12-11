@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { type Resolver, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 
+import { EmailVerificationNotice } from '@/components/common/EmailVerificationNotice';
 import {
   Button,
   Dialog,
@@ -17,11 +18,13 @@ import {
   Textarea,
 } from '@/components/ui';
 import { useApp } from '@/contexts/AppContext';
+import { isEmailVerificationRequiredError } from '@/lib/emailVerification';
 import { CURATED_NEST_ICONS, getIconComponent, KOBOYO_NEST_ICONS } from '@/lib/nestIcons';
 import { cn } from '@/lib/utils';
 import { type CreateNestRequest, CreateNestRequestSchema, type UpdateNestRequest } from '@/schemas';
 import * as userService from '@/services/userService';
 import type { AppUserNest } from '@/types';
+import { resolveErrorMessage } from '@/utils/errorUtils';
 
 type NestFormValues = {
   name: string;
@@ -37,10 +40,11 @@ interface CreateNestModalProps {
 }
 
 export function CreateNestModal({ open, onClose, mode = 'create', nest }: CreateNestModalProps) {
-  const { refreshNests } = useApp();
+  const { user, refreshNests, loadUserProfile } = useApp();
   const isEdit = mode === 'edit';
   const [iconCategory, setIconCategory] = useState<'koboyo' | 'classic'>('koboyo');
   const [iconSearch, setIconSearch] = useState('');
+  const [verificationRequired, setVerificationRequired] = useState(false);
 
   const {
     register,
@@ -73,8 +77,9 @@ export function CreateNestModal({ open, onClose, mode = 'create', nest }: Create
         setIconCategory('classic');
       }
       setIconSearch('');
+      setVerificationRequired(!isEdit && user?.emailVerified === false);
     }
-  }, [open, nest, reset]);
+  }, [open, nest, reset, isEdit, user?.emailVerified]);
 
   const selectedIcon = watch('icon') || 'koboyo:face-beaming';
   const nameValue = watch('name');
@@ -93,17 +98,22 @@ export function CreateNestModal({ open, onClose, mode = 'create', nest }: Create
         toast.success('Ninho atualizado com sucesso!');
       } else {
         await userService.createNest(data as CreateNestRequest);
+        setVerificationRequired(false);
         await refreshNests();
+        if (user?.emailVerified === false) {
+          loadUserProfile().catch(() => {});
+        }
         toast.success('Ninho criado com sucesso!');
       }
       handleClose();
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : isEdit
-            ? 'Erro ao atualizar ninho.'
-            : 'Erro ao criar ninho.';
+      if (!isEdit && isEmailVerificationRequiredError(error)) {
+        setVerificationRequired(true);
+      }
+      const message = resolveErrorMessage(
+        error,
+        isEdit ? 'Erro ao atualizar ninho.' : 'Erro ao criar ninho.'
+      );
       toast.error(message);
     }
   };
@@ -146,6 +156,8 @@ export function CreateNestModal({ open, onClose, mode = 'create', nest }: Create
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 pt-1">
+          {!isEdit && verificationRequired && <EmailVerificationNotice />}
+
           {/* Preview Card */}
           <div className="rounded-xl border border-primary/20 bg-primary/5 p-3.5">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-2">

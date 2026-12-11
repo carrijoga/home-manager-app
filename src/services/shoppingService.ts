@@ -5,6 +5,7 @@
 
 import { getItemEstimatedTotal, getItemSpentTotal } from '@/components/modules/Shopping/helpers';
 import { toCategorySummary } from '@/lib/categories';
+import { assertValidUploadFile } from '@/lib/uploadValidation';
 import type {
   CreateShoppingItemRequest,
   CreateShoppingListRequest,
@@ -389,6 +390,7 @@ export async function uploadShoppingItems(
   file: File,
   nestId?: string
 ): Promise<void> {
+  assertValidUploadFile(file, 'shoppingCsv');
   if (DATA_MODE === 'mock') {
     return new Promise((resolve) => setTimeout(resolve, 100));
   }

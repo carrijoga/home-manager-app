@@ -181,21 +181,26 @@ Aplica-se quando houver mais de um agente (subagentes, workers do Orca, sessões
 - **Nunca simule** delegação, execução paralela, revisão ou testes. Se não houve outro agente, não diga que houve. Se a revisão foi feita pelo mesmo agente, diga isso.
 - Workers recebem contexto suficiente (arquivos, regras relevantes, critérios de pronto) e devolvem: arquivos alterados, comandos executados com resultado, pendências.
 - Integração: o orquestrador revisa os diffs, roda type-check/lint/build no conjunto integrado e só então reporta.
-- Orca: use os comandos/skills do Orca para worktrees e workers quando disponíveis; worktrees isoladas não dispensam posse exclusiva ao integrar.
-- Ao executar um plano de implementação de `docs/superpowers/plans/`, use desenvolvimento orientado a subagentes (um agente novo por tarefa, revisão entre tarefas) — nunca execução inline/em lote — salvo pedido explícito do proprietário de execução inline naquela rodada.
+- Orca: ao criar workers, especifique obrigatoriamente `--agent`, `--model` e `--effort` (quando suportado) usando identificadores disponíveis, e confira `launch.requested` vs `launch.effective` — nunca dependa de defaults ou herança implícita. Worktrees isoladas não dispensam posse exclusiva ao integrar.
+- Limites de delegação: máximo inicial de **2 workers simultâneos** além do orquestrador; workers não iniciam outros workers; não delegue tarefas triviais nem comandos mecânicos; reutilize workers em tarefas relacionadas para evitar reconstrução de contexto, mas nunca reutilize o implementador como revisor independente do próprio trabalho.
+- Revisão entre provedores: sempre que possível, use famílias/provedores diferentes entre implementação e revisão (ex.: Claude ↔ Codex, Antigravity → Codex/Claude).
+- Ao executar um plano de implementação de `docs/superpowers/plans/`, use o perfil `BALANCED` como padrão: agrupe/reutilize workers em tarefas relacionadas e reserve revisão delegada independente para tarefas Moderadas de maior risco, Complexas ou Críticas.
 
-## 9. Task Complexity & Model Selection
+## 9. Task Complexity, Profiles & Model Selection
 
-| Nível | Exemplos | Modelo / esforço | Revisão |
+Perfil operacional padrão: **`BALANCED`** (orquestrador intermediário com esforço `medium`, até 2 workers simultâneos, modelos econômicos para exploração/mecânicas e intermediários para implementação).
+
+| Perfil / Nível | Exemplos | Modelo / esforço | Revisão |
 |---|---|---|---|
-| Simples | typo, doc, chave i18n, ajuste de estilo isolado | modelo mais barato/rápido disponível | auto-revisão |
-| Moderada | componente ou tela nova em módulo existente, novo service/schema | modelo intermediário | Code Reviewer |
-| Complexa | feature multi-módulo, mudança em `AppContext`/rotas, contrato com a API, realtime | modelo forte | Code Reviewer + QA; Architect se tocar padrão transversal |
-| Crítica | auth/sessão/tokens, `httpClient`, service worker/PWA, isolamento por nest, exibição de dados financeiros | modelo mais forte disponível, esforço alto | Security Reviewer obrigatório + autorização quando §10 exigir |
+| `ECONOMY` (Simples) | typo, doc, chave i18n, ajuste de estilo isolado | econômico/rápido (`low`/`medium`) | auto-revisão (sem revisão delegada se não houver benefício) |
+| `BALANCED` (Moderada — padrão) | componente ou tela nova em módulo existente, novo service/schema | intermediário (`medium`) | Code Reviewer (preferir outro provedor) |
+| `BALANCED` / `CRITICAL` (Complexa) | feature multi-módulo, mudança em `AppContext`/rotas, contrato com a API, realtime | intermediário ou forte (`medium`/`high`) | Code Reviewer + QA; Architect se tocar padrão transversal |
+| `CRITICAL` (Crítica) | auth/sessão/tokens, `httpClient`, service worker/PWA, isolamento por nest, exibição de dados financeiros | forte permitido (`high`, **nunca Opus sem autorização**) | Security Reviewer obrigatório (outro provedor) + autorização quando §10 exigir |
 
-- Não fixe nomes de modelos neste repositório; escolha pela capacidade disponível na ferramenta em uso.
-- Subagentes de exploração/leitura podem usar modelos baratos; decisões de arquitetura e segurança, não.
-- Na dúvida entre dois níveis, use o mais alto.
+- **Opus proibido**: é proibido iniciar sessões ou workers com **Opus** (em qualquer provedor) sem autorização explícita do proprietário.
+- Use o modelo **menos custoso** que seja suficientemente competente para executar a tarefa com segurança; criticidade exige rigor de validação, não necessariamente o modelo mais caro.
+- Controle de utilização: respeite os limiares preventivos (≤50% normal; 50–70% distribuir; 70–85% evitar delegações custosas; >85% preservar capacidade; limite atingido → migrar para outro provedor disponível). Não habilite cobrança adicional ou APIs tarifadas sem autorização.
+- Subagentes de exploração/leitura devem usar modelos econômicos; decisões de arquitetura e segurança, modelos intermediários ou fortes permitidos.
 
 ## 10. Autonomy & Authorization
 
@@ -230,7 +235,7 @@ Nunca sobrescreva alterações não commitadas do proprietário: verifique `git 
 ## 12. Security & Privacy
 
 - Auth é baseada em cookies (`credentials: 'include'`) com refresh via `httpClient`; não crie caminhos paralelos de autenticação nem chamadas `fetch` diretas.
-- Estado atual a conhecer: `httpClient` também guarda access/refresh token em `localStorage` (`ninho_refresh_token`) e envia `Authorization: Bearer`. Não amplie esse uso (novos tokens/segredos em `localStorage`/`sessionStorage`); qualquer mudança nesse fluxo é Crítica (§9).
+- Sessão (fase 4, ADR API 0003): access token **só em memória** (`src/services/api/authSession.ts`), enviado como `Authorization: Bearer`; refresh token só no cookie HttpOnly `REFRESH_TOKEN` (`Path=/api/auth`); `refresh`/`logout` sem corpo e com `X-Ninho-CSRF: 1`. Nunca grave tokens/segredos em `localStorage`/`sessionStorage`/URL; logout, sessão expirada e troca de usuário passam por `resetClientState()`. Qualquer mudança nesse fluxo é Crítica (§9).
 - Nada secreto em variáveis `VITE_*` — elas vão para o bundle público. Segredos ficam só na API.
 - Não logue tokens, dados pessoais ou financeiros no console; logs de diagnóstico só em `import.meta.env.DEV`.
 - Não renderize HTML vindo da API/usuário sem sanitização (`dangerouslySetInnerHTML` exige justificativa e revisão).
@@ -261,6 +266,9 @@ npm run test:shopping
 npm run test:task-parts
 npm run test:task-categories
 npm run test:nest-invites
+npm run test:auth-session      # sessão em memória, CSRF, corridas, returnUrl
+npm run test:sw                # service worker não cacheia tokens
+npm run test:client-isolation  # isolamento de estado entre usuários
 ```
 
 Multi-environment: `dev:staging`, `build:staging`, `dev:production`, `build:production` (ver `docs/ENVIRONMENTS.md`).
@@ -343,5 +351,6 @@ Não copie para a prosa listas que existem no código (chaves i18n, enums, endpo
 
 - Pastas: `src/components/AGENTS.md`, `src/contexts/AGENTS.md`, `src/hooks/AGENTS.md`, `src/lib/AGENTS.md`, `src/mocks/AGENTS.md`, `src/pages/AGENTS.md`, `src/schemas/AGENTS.md`, `src/services/AGENTS.md`, `src/types/AGENTS.md`, `src/utils/AGENTS.md`, `docs/AGENTS.md`
 - Referência: `docs/ARCHITECTURE.md`, `docs/DESIGN.md`, `docs/ENVIRONMENTS.md`, `docs/DEPLOY.md`, `docs/ROADMAP.md`, `docs/api.json`
+- Release de segurança (fonte única de implantação, rollback e ordem Web↔API): `../ninhoapp-api/Docs/SECURITY-DEPLOYMENT-RUNBOOK.md`; rollback do Web exige rollback da API (e vice-versa)
 - Decisões e memória: `docs/adr/`, `docs/memory/MEMORY.md`, `docs/memory/TEMPLATE_decision.md`
 - Backend: `../ninhoapp-api/AGENTS.md`

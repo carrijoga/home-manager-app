@@ -21,6 +21,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import EmptyState from '@/components/common/EmptyState';
+import { EnvironmentBadge } from '@/components/common/EnvironmentBadge';
 import { FadeIn } from '@/components/common/FadeIn';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -206,9 +207,12 @@ export function ChangelogPage() {
 
             <div className="flex items-center gap-2">
               {currentVersionInfo && (
-                <Badge variant="secondary" className="font-mono text-xs font-semibold px-2.5 py-1">
-                  v{currentVersionInfo.version}
-                </Badge>
+                <>
+                  <Badge variant="secondary" className="font-mono text-xs font-semibold px-2.5 py-1">
+                    v{currentVersionInfo.version}
+                  </Badge>
+                  <EnvironmentBadge environment={currentVersionInfo.environment} showInProduction />
+                </>
               )}
 
               {/* Botão de Filtros */}

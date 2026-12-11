@@ -6,13 +6,23 @@ Este documento descreve o sistema de múltiplos ambientes e modos de dados do **
 
 ## 🌐 Ambientes Suportados
 
-O projeto suporta três ambientes principais definidos pela variável `VITE_ENVIRONMENT`:
+O projeto suporta três ambientes principais resolvidos por `resolveEnvironment()` em `src/services/api/config.ts`:
 
 | Ambiente | `VITE_ENVIRONMENT` | Descrição |
 | :--- | :--- | :--- |
 | **Desenvolvimento** | `development` | Ambiente local de desenvolvimento com hot reloading. |
 | **Staging** | `staging` | Ambiente de homologação/testes integrados com backend pré-produção. |
 | **Produção** | `production` | Ambiente final de produção otimizado para performance. |
+
+**Precedência de detecção** (`src/services/api/config.ts` + `vite.config.ts`):
+1. `VITE_ENVIRONMENT` (sempre vence quando definida — recomendada especialmente se staging e produção estiverem em **dois projetos separados na Vercel**).
+2. `VERCEL_TARGET_ENV` / `VERCEL_ENV` (injetadas automaticamente pela Vercel no build e repassadas via `define` em `vite.config.ts`: `preview`/`staging` → `staging`, `production` → `production`).
+3. `MODE` / `PROD` do Vite (`--mode staging` → `staging`; build de produção → `production`).
+4. Padrão: `development`.
+
+**Indicadores visuais no frontend** (`src/components/common/EnvironmentBadge.tsx`):
+- Em **staging** e **desenvolvimento**, exibe badge na barra superior (`TopNavbar`), na tela de login (`Login`) e prefixo `[STAGING]` / `[DEV]` no título da aba (`App.tsx`). Em **produção**, esses indicadores ficam ocultos para não poluir a interface.
+- Em **Configurações → Sobre** (`SobrePanel`) e na página de **Changelog** (`Changelog`, exibindo o ambiente reportado pela API em `GET /api/version/current`), o ambiente é sempre mostrado (inclusive `Produção`).
 
 ---
 

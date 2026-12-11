@@ -13,8 +13,52 @@ const env: Record<string, unknown> =
   (globalThis as { __NINHO_TEST_ENV__?: Record<string, unknown> }).__NINHO_TEST_ENV__ ??
   {};
 
+export type AppEnvironment = 'development' | 'staging' | 'production';
+
+export function normalizeEnvironmentName(raw: unknown): AppEnvironment | null {
+  if (typeof raw !== 'string') return null;
+  const value = raw.trim().toLowerCase();
+  if (!value) return null;
+  if (value === 'production' || value === 'prod') return 'production';
+  if (value === 'staging' || value === 'stage' || value === 'preview' || value === 'homolog') {
+    return 'staging';
+  }
+  if (value === 'development' || value === 'dev' || value === 'local') return 'development';
+  return null;
+}
+
+/**
+ * Resolve o ambiente da aplicação (`'development' | 'staging' | 'production'`).
+ * Precedência:
+ * 1. `VITE_ENVIRONMENT` (explícito no `.env` ou painel da Vercel — sempre vence)
+ * 2. `VITE_VERCEL_TARGET_ENV` / `VITE_VERCEL_ENV` (injetados automaticamente pela Vercel via `vite.config.ts`)
+ * 3. `MODE` / `PROD` do Vite (`vite build --mode staging` → `'staging'`; build de produção → `'production'`)
+ * 4. Padrão: `'development'`
+ */
+export function resolveEnvironment(sourceEnv: Record<string, unknown> = env): AppEnvironment {
+  const explicit = normalizeEnvironmentName(sourceEnv.VITE_ENVIRONMENT);
+  if (explicit) return explicit;
+
+  const vercelTarget = normalizeEnvironmentName(sourceEnv.VITE_VERCEL_TARGET_ENV);
+  if (vercelTarget) return vercelTarget;
+
+  const vercelEnv = normalizeEnvironmentName(sourceEnv.VITE_VERCEL_ENV);
+  if (vercelEnv) return vercelEnv;
+
+  const modeEnv = normalizeEnvironmentName(sourceEnv.MODE);
+  if (modeEnv) return modeEnv;
+
+  if (sourceEnv.PROD === true) return 'production';
+
+  return 'development';
+}
+
 /** Ambiente atual: 'development' | 'staging' | 'production' */
-export const ENVIRONMENT = (env.VITE_ENVIRONMENT as string | undefined) || 'development';
+export const ENVIRONMENT: AppEnvironment = resolveEnvironment(env);
+
+export const IS_PRODUCTION = ENVIRONMENT === 'production';
+export const IS_STAGING = ENVIRONMENT === 'staging';
+export const IS_DEVELOPMENT = ENVIRONMENT === 'development';
 
 /**
  * Resolve o modo de dados (`'mock'` ou `'api'`).

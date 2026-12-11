@@ -407,6 +407,16 @@ export const ptBR = {
     attachmentHint: 'PDF, PNG, JPG, GIF ou WebP — até 10 MB.',
     shoppingCsvHint: 'Arquivo CSV (.csv) — até 2 MB.',
   },
+  environment: {
+    production: 'Produção',
+    staging: 'Staging',
+    development: 'Desenvolvimento',
+    developmentShort: 'Dev',
+    badgeTitle: 'Ambiente atual: {env}',
+    productionHint: 'Ambiente de produção',
+    stagingHint: 'Ambiente de homologação (Staging)',
+    developmentHint: 'Ambiente de desenvolvimento local',
+  },
 };
 
 type DeepString<T> = {

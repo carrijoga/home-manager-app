@@ -1,6 +1,7 @@
 import { ExternalLink, Heart, History, MessageSquare, ShieldCheck } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
+import { EnvironmentBadge } from '@/components/common/EnvironmentBadge';
 import { Badge, Button } from '@/components/ui';
 
 const APP_VERSION = import.meta.env.VITE_APP_VERSION ?? '1.0.0';
@@ -39,11 +40,12 @@ export function SobrePanel({ onClose }: SobrePanelProps) {
               🪺
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-base font-bold text-foreground">Ninho</h3>
                 <Badge variant="secondary" className="rounded-md text-[10px]">
                   v{APP_VERSION}
                 </Badge>
+                <EnvironmentBadge showInProduction />
               </div>
               <p className="text-xs text-muted-foreground">
                 Seu lar, organizado. Gestão familiar completa de tarefas, compras e finanças.

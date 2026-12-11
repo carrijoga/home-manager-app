@@ -5,6 +5,12 @@ import { defineConfig } from 'vite';
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react()],
+  define: {
+    // Expõe o ambiente injetado automaticamente pela Vercel no build como fallback
+    // caso VITE_ENVIRONMENT não esteja definido explicitamente.
+    'import.meta.env.VITE_VERCEL_ENV': JSON.stringify(process.env.VERCEL_ENV ?? ''),
+    'import.meta.env.VITE_VERCEL_TARGET_ENV': JSON.stringify(process.env.VERCEL_TARGET_ENV ?? ''),
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

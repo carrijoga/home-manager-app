@@ -409,4 +409,14 @@ export const esES: UiDictionary = {
     attachmentHint: 'PDF, PNG, JPG, GIF o WebP — hasta 10 MB.',
     shoppingCsvHint: 'Archivo CSV (.csv) — hasta 2 MB.',
   },
+  environment: {
+    production: 'Producción',
+    staging: 'Staging',
+    development: 'Desarrollo',
+    developmentShort: 'Dev',
+    badgeTitle: 'Entorno actual: {env}',
+    productionHint: 'Entorno de producción',
+    stagingHint: 'Entorno de pruebas (Staging)',
+    developmentHint: 'Entorno de desarrollo local',
+  },
 };

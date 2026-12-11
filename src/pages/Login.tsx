@@ -6,6 +6,7 @@ import { useForm } from 'react-hook-form';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
+import { EnvironmentBadge } from '@/components/common/EnvironmentBadge';
 import Logo from '@/components/common/Logo';
 import { TurnstileWidget, type TurnstileWidgetRef } from '@/components/common/TurnstileWidget';
 import { EyeIcon, EyeOffIcon } from '@/components/ui';
@@ -332,9 +333,10 @@ function Login() {
           <div className="mx-auto my-auto w-full max-w-sm">
             {/* Logo & Header */}
             <div className="mb-4 flex flex-col items-center text-center sm:mb-5">
-              <div className="mb-1.5">
+              <div className="mb-1.5 flex items-center gap-2">
                 <Logo size="default" showText={false} />
               </div>
+              <EnvironmentBadge compact className="mb-1.5" />
               <h1 className="font-display text-xl font-bold tracking-tight text-foreground sm:text-2xl">
                 Bem-vindo de volta
               </h1>

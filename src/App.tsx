@@ -1,6 +1,6 @@
 import { AnimatePresence } from 'framer-motion';
 import type { FC, ReactNode } from 'react';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
 
 import { AppSidebar } from './components/app-sidebar';
@@ -28,6 +28,7 @@ import { LoadingProvider, useAppReady } from './contexts/LoadingContext';
 import { NotificationProvider } from './contexts/NotificationContext';
 import { OnboardingProvider } from './contexts/OnboardingContext';
 import { useTheme } from './contexts/ThemeContext';
+import { ENVIRONMENT } from './services/api/config';
 
 // Lazy loading dos módulos para code splitting
 const DashboardModule = lazy(() => import('./components/modules/Dashboard'));
@@ -102,6 +103,14 @@ const NotificationCenter: FC = () => {
 
 const AppShell: FC<{ children: ReactNode }> = ({ children }) => {
   const appReady = useAppReady();
+
+  useEffect(() => {
+    if (ENVIRONMENT === 'production') return;
+    const prefix = ENVIRONMENT === 'staging' ? '[STAGING]' : '[DEV]';
+    const baseTitle = document.title.replace(/^\[(STAGING|DEV)\]\s*/i, '');
+    document.title = `${prefix} ${baseTitle}`;
+  }, []);
+
   return (
     <>
       <AnimatePresence>{!appReady && <SplashScreen key="splash" />}</AnimatePresence>

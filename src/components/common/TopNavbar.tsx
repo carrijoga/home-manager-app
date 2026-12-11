@@ -11,6 +11,7 @@ import { useTranslation } from '@/hooks/useTranslation';
 import type { TranslationKey } from '@/i18n';
 import { cn } from '@/lib/utils';
 
+import { EnvironmentBadge } from './EnvironmentBadge';
 import NotificationsMenu from './NotificationsMenu';
 
 // Lazy loading dos modais sob demanda para reduzir o bundle inicial
@@ -216,6 +217,8 @@ export function TopNavbar({ className }: { className?: string }) {
             );
           })}
         </nav>
+
+        <EnvironmentBadge compact />
       </div>
 
       {/* ── CENTRO: BUSCA GLOBAL (DESKTOP) ── */}

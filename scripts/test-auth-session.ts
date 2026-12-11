@@ -134,7 +134,7 @@ const { getErrorMessageByCode } = await import('@/i18n/errors');
 const { translateUiKey } = await import('@/i18n/locales');
 const pendingInvite = await import('@/lib/pendingInvite');
 const { toSafeAttachmentUrl } = await import('@/lib/safeUrl');
-const { resolveDataMode } = await import('@/services/api/config');
+const { resolveDataMode, resolveEnvironment } = await import('@/services/api/config');
 const {
   AuthTokenResponseSchema,
   LoginRequestSchema,
@@ -1318,6 +1318,33 @@ await check('password policy 15–128 for new passwords, login unrestricted, all
 });
 
 // ── T-18 hygiene checks (DATA_MODE, safeUrl, production console hygiene) ──────
+
+await check('resolveEnvironment honors VITE_ENVIRONMENT first and falls back to Vercel/Vite build metadata', () => {
+  assert.equal(resolveEnvironment({}), 'development');
+  assert.equal(resolveEnvironment({ DEV: true }), 'development');
+  assert.equal(resolveEnvironment({ MODE: 'staging' }), 'staging');
+  assert.equal(resolveEnvironment({ PROD: true }), 'production');
+  assert.equal(resolveEnvironment({ MODE: 'production' }), 'production');
+  // Vercel automatic env fallback (even when vercel.json runs build:production)
+  assert.equal(resolveEnvironment({ MODE: 'production', PROD: true, VITE_VERCEL_ENV: 'preview' }), 'staging');
+  assert.equal(resolveEnvironment({ MODE: 'production', PROD: true, VITE_VERCEL_ENV: 'production' }), 'production');
+  assert.equal(resolveEnvironment({ MODE: 'production', PROD: true, VITE_VERCEL_ENV: 'development' }), 'development');
+  assert.equal(
+    resolveEnvironment({ MODE: 'production', PROD: true, VITE_VERCEL_ENV: 'production', VITE_VERCEL_TARGET_ENV: 'staging' }),
+    'staging'
+  );
+  // Explicit VITE_ENVIRONMENT always wins over Vercel/Vite defaults
+  assert.equal(
+    resolveEnvironment({ MODE: 'production', PROD: true, VITE_VERCEL_ENV: 'production', VITE_ENVIRONMENT: 'staging' }),
+    'staging'
+  );
+  assert.equal(
+    resolveEnvironment({ MODE: 'development', VITE_VERCEL_ENV: 'preview', VITE_ENVIRONMENT: 'production' }),
+    'production'
+  );
+  assert.equal(resolveEnvironment({ VITE_ENVIRONMENT: ' PROD ' }), 'production');
+  assert.equal(resolveEnvironment({ VITE_ENVIRONMENT: 'homolog' }), 'staging');
+});
 
 await check('DATA_MODE fails closed in VITE_ENVIRONMENT=production and never defaults to mock in prod', () => {
   assert.equal(resolveDataMode({}), 'mock');

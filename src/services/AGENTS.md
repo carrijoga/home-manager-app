@@ -29,7 +29,7 @@ Follow the error/fallback handling of the closest existing service (e.g. `taskSe
 
 | File | Role |
 |---|---|
-| `api/config.ts` | `ENVIRONMENT`, `DATA_MODE`, `API_BASE_URL` (`VITE_API_URL`, default `''` = relative URLs through the Vite dev proxy) |
+| `api/config.ts` | `ENVIRONMENT`, `resolveEnvironment`, `IS_PRODUCTION`, `IS_STAGING`, `IS_DEVELOPMENT`, `DATA_MODE`, `API_BASE_URL` (`VITE_API_URL`, default `''` = relative URLs through the Vite dev proxy) |
 | `api/endpoints.ts` | `ENDPOINTS` — every API route and hub URL. No inline URLs elsewhere |
 | `api/httpClient.ts` | `httpClient`, `ApiError`, `getFreshAccessToken`, `storeAuthTokenResponse`, `CSRF_HEADER` |
 | `api/authSession.ts` | In-memory session: access token + expiry, epoch, legacy-key removal, `notifySessionExpired` (once) |

@@ -7,7 +7,7 @@ Convenções locais de componentes. Complementa o `AGENTS.md` da raiz (contrato 
 | Path | Purpose |
 |---|---|
 | `app-sidebar.tsx` | Layout-level sidebar navigation (register new modules here) |
-| `common/` | Reusable widgets and layout pieces used across modules (e.g. `TopNavbar`, `MobileBottomNav`, `DashboardHeader`, `EmptyState`, `PostIt`, `BulletinBoard`, `CategoryPicker`, `MoneyInput`, `ModuleMetricWidget`, `RequireAuth`, `SplashScreen`, `ThemeToggle`, `WeatherWidget`, `FadeIn`, `AnimatedNumber`, `*CardV2`) |
+| `common/` | Reusable widgets and layout pieces used across modules (e.g. `TopNavbar`, `MobileBottomNav`, `DashboardHeader`, `EnvironmentBadge`, `EmptyState`, `PostIt`, `BulletinBoard`, `CategoryPicker`, `MoneyInput`, `ModuleMetricWidget`, `RequireAuth`, `SplashScreen`, `ThemeToggle`, `WeatherWidget`, `FadeIn`, `AnimatedNumber`, `*CardV2`) |
 | `modals/` | Forms, sheets and dialogs (`TransactionSheet` + `transaction-sheet/`, `PaymentCardSheet`, `BankAccountSheet`, `SettingsModal`, `GlobalSearchModal`, `TaskFormModal`, `payment-modal/`, …) |
 | `modules/` | Full feature views rendered by the router: `Dashboard`, `DashboardV2`, `Tasks`, `Calendar`, `Financial`, `FinancialV2` (top-level `.tsx`) and folders `Shopping/`, `financial/`, `financial-v2/`, `notifications/`, `tasks/` |
 | `onboarding/` | Onboarding flow UI (state in `OnboardingContext`) |

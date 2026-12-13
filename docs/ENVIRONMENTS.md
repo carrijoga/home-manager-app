@@ -95,7 +95,7 @@ npm run build:production
 
 ## 🛡️ Cabeçalhos de segurança e CSP (`vercel.json`)
 
-> **Status (T-10):** `Content-Security-Policy-Report-Only` está configurado em `vercel.json`, mas **NÃO foi validado em produção ou staging** (não há acesso aos ambientes reais nem confirmação das origens reais de `VITE_API_URL` ou storage externo). Não alterne para enforce antes de completar a observação abaixo.
+> **Status (T-10):** `Content-Security-Policy-Report-Only` está configurado em `vercel.json`, mas **ainda não foi validado para enforce**. Testes em staging apontaram violações de `eval` (Zod) e do beacon do Cloudflare Web Analytics; as correções abaixo foram verificadas apenas localmente (build em modo mock) e **precisam ser revalidadas no navegador em staging**. Não alterne para enforce antes de completar a observação abaixo.
 
 Cabeçalhos aplicados a `/(.*)` em `vercel.json` (a configuração em `vercel.json` é verificada por `npm run test:headers` — isso valida o arquivo de configuração, não os cabeçalhos efetivamente servidos no ambiente implantado):
 - `X-Content-Type-Options: nosniff`
@@ -111,12 +111,12 @@ Cabeçalhos aplicados a `/(.*)` em `vercel.json` (a configuração em `vercel.js
 | Diretiva | Valor | Justificativa no código | Pendências antes de enforce |
 | :--- | :--- | :--- | :--- |
 | `default-src` | `'self'` | Negação por padrão para origens externas | — |
-| `script-src` | `'self' https://challenges.cloudflare.com` | Bundles Vite (`'self'`) e script explícito do Turnstile (`TurnstileWidget.tsx`); sem `'unsafe-eval'` nem `'unsafe-inline'` | — |
+| `script-src` | `'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/` | Bundles Vite (`'self'`), script do Turnstile (`TurnstileWidget.tsx`) e beacon do Cloudflare Web Analytics (ver abaixo); sem `'unsafe-eval'` nem `'unsafe-inline'` | — |
 | `style-src` | `'self' 'unsafe-inline' https://fonts.googleapis.com` | CSS do Tailwind, folhas do Google Fonts (`index.html`) e estilos inline de Radix UI / Framer Motion / Recharts / Sonner | Remover `'unsafe-inline'` exige nonce/hash ou refatoração de estilos inline |
 | `font-src` | `'self' data: https://fonts.gstatic.com` | Fontes hospedadas no Google Fonts (`index.html`) e eventual fonte embutida | — |
 | `img-src` | `'self' data: blob: https://images.unsplash.com https://*.carrijoga.com.br` | Assets locais, previews `URL.createObjectURL` (`avatarUtils.ts`, `settingsService.ts`), slides de Login/Register (Unsplash) e imagens servidas pela API | Confirmar origem real de fotos de perfil/anexos (ex.: R2/S3 quando T-16 entrar) |
 | `media-src` | `'self' blob:` | Áudio WAV sintetizado em `Blob` (`URL.createObjectURL`) nos toasts sonoros (`use-toast-notifications.ts`) | — |
-| `connect-src` | `'self' https://*.carrijoga.com.br wss://*.carrijoga.com.br https://challenges.cloudflare.com` | API REST (`VITE_API_URL`), hubs SignalR (`wss://` na mesma origem da API) e chamadas do Turnstile | **Confirmar o domínio real de `VITE_API_URL` na Vercel** (ex.: se staging/produção usar `*.up.railway.app` em vez de `*.carrijoga.com.br`, acrescentar `https://` e `wss://` exatos) |
+| `connect-src` | `'self' https://*.carrijoga.com.br wss://*.carrijoga.com.br https://challenges.cloudflare.com https://cloudflareinsights.com/cdn-cgi/rum` | API REST (`VITE_API_URL`), hubs SignalR (`wss://` na mesma origem da API), chamadas do Turnstile e envio de métricas do Web Analytics | **Confirmar o domínio real de `VITE_API_URL` na Vercel** (ex.: se staging/produção usar `*.up.railway.app` em vez de `*.carrijoga.com.br`, acrescentar `https://` e `wss://` exatos) |
 | `frame-src` | `https://challenges.cloudflare.com` | Iframe do desafio Cloudflare Turnstile | — |
 | `worker-src` | `'self'` | Service Worker PWA (`/sw.js`) | — |
 | `manifest-src` | `'self'` | Manifesto PWA (`/manifest.json`) | — |
@@ -130,14 +130,24 @@ Cabeçalhos aplicados a `/(.*)` em `vercel.json` (a configuração em `vercel.js
 Após confirmar a origem real da API/storage e observar zero violações, a política para `Content-Security-Policy` é:
 
 ```text
-default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://images.unsplash.com https://*.carrijoga.com.br; media-src 'self' blob:; connect-src 'self' https://*.carrijoga.com.br wss://*.carrijoga.com.br https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://images.unsplash.com https://*.carrijoga.com.br; media-src 'self' blob:; connect-src 'self' https://*.carrijoga.com.br wss://*.carrijoga.com.br https://challenges.cloudflare.com https://cloudflareinsights.com/cdn-cgi/rum; frame-src https://challenges.cloudflare.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
 ```
 
 *(Nota: `upgrade-insecure-requests` deve constar apenas no cabeçalho `Content-Security-Policy` em modo enforce — navegadores ignoram essa diretiva em `Content-Security-Policy-Report-Only` e emitem aviso no console.)*
 
+### Zod sem compilação dinâmica (`jitless`)
+
+O Zod 4 usa `new Function` para sondar o suporte a `eval` e compilar parsers de objetos; eram as únicas ocorrências no bundle. `src/lib/zodConfig.ts` define `config({ jitless: true })` e **precisa continuar sendo o primeiro import de `src/main.tsx`** (verificado por `npm run test:headers`): a opção é lida quando cada schema de objeto é criado. A validação passa a usar o caminho interpretado, com o mesmo resultado. Não adicione `'unsafe-eval'`.
+
+### Cloudflare Web Analytics
+
+O beacon não está no código: é injetado fora do repositório (injeção automática da Cloudflare). A CSP libera apenas `/beacon.min.js` (com o sufixo de versão) e o endpoint `/cdn-cgi/rum` (o envio para a própria origem já é coberto por `'self'`). Se o serviço for desativado no painel da Cloudflare, remova essas três fontes e as asserções correspondentes em `scripts/test-security-headers.ts`.
+
+Erros de CORS/integridade (SRI) no beacon **não são causados pela CSP** (Report-Only não bloqueia nada) nem pelo service worker (não intercepta cross-origin), e nenhuma mudança neste repositório os corrige. Verifique em um perfil sem extensões/bloqueadores e compare o `integrity` do `<script>` injetado com o arquivo recebido. Não remova o `integrity`.
+
 ### Como observar violações (sem endpoint `report-uri`/`report-to`)
 
-Atualmente não existe endpoint coletor de relatórios CSP (`report-uri`/`report-to`) na API; não foi adicionada diretiva de relatório apontando para rota inexistente. Para observar antes de ativar enforce:
+Atualmente não existe endpoint coletor de relatórios CSP (`report-uri`/`report-to`) na API; não foi adicionada diretiva de relatório apontando para rota inexistente. Um coletor (rota própria ou serviço externo) exige decisão à parte; sem ele, só se enxergam violações dos navegadores em que você testar (um aviso do navegador sobre Report-Only sem `report-uri` é esperado). Para observar antes de ativar enforce:
 
 1. Implante o build com `Content-Security-Policy-Report-Only` em staging/produção.
 2. Abra o **DevTools → Console** (marque *Preserve log*) e **Network**, e opcionalmente execute no console:

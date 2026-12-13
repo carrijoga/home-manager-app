@@ -27,6 +27,7 @@ Decisões, known issues, pendências e padrões do frontend que precisam persist
 
 ## Patterns & Conventions
 
+- [Zod em modo jitless para a CSP](2026-12-12-zod-jitless-csp.md) — `lib/zodConfig` precisa ser o primeiro import de `main.tsx`; não adicionar `'unsafe-eval'`.
 - [Aceite de convites de Nest pelo corpo JSON](2026-12-10-secure-nest-invite-flow.md) — mover o token recebido em `/invite` para `sessionStorage`, retirá-lo da URL e classificar falhas pelo código da API.
 
 *Padrões emergentes não cobertos pelos `AGENTS.md`.*

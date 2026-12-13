@@ -1,3 +1,5 @@
+// Precisa vir antes de qualquer import que crie schemas Zod (CSP sem 'unsafe-eval').
+import './lib/zodConfig';
 import './animations.css';
 import './index.css';
 

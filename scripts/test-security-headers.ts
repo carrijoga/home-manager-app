@@ -8,6 +8,8 @@
  * - diretivas obrigatórias e restrições da CSP (sem `'unsafe-eval'`, sem `'unsafe-inline'` em
  *   `script-src`, sem wildcard `*`, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'self'`,
  *   `form-action 'self'`, `media-src 'self' blob:`, Turnstile, Google Fonts, API HTTPS+WSS);
+ * - Cloudflare Web Analytics restrito aos caminhos do beacon e do endpoint RUM;
+ * - Zod em modo `jitless`, configurado no primeiro import de `main.tsx` (sem `new Function`);
  * - `Cache-Control` sem cache persistente para `/sw.js`.
  *
  * Roda com `npm run test:headers`.
@@ -135,6 +137,15 @@ check('CSP header (Report-Only or Enforce) is present and strictly configured', 
     assert.ok(!values.includes('*'), `${directive} must not allow wildcard '*'`);
   }
 
+  // Cloudflare Web Analytics: só os caminhos do beacon e do RUM, nunca o host inteiro ou subdomínios
+  assert.deepEqual(
+    scriptSrc.filter((v) => v.includes('cloudflareinsights')),
+    [
+      'https://static.cloudflareinsights.com/beacon.min.js',
+      'https://static.cloudflareinsights.com/beacon.min.js/',
+    ]
+  );
+
   // style-src & font-src (Google Fonts)
   const styleSrc = csp.get('style-src') ?? [];
   assert.ok(styleSrc.includes("'self'") && styleSrc.includes('https://fonts.googleapis.com'));
@@ -167,6 +178,11 @@ check('CSP header (Report-Only or Enforce) is present and strictly configured', 
     'connect-src must include a WSS origin for SignalR'
   );
 
+  assert.deepEqual(
+    connectSrc.filter((v) => v.includes('cloudflareinsights')),
+    ['https://cloudflareinsights.com/cdn-cgi/rum']
+  );
+
   // frame-src (Turnstile only)
   const frameSrc = csp.get('frame-src') ?? [];
   assert.deepEqual(frameSrc, ['https://challenges.cloudflare.com']);
@@ -178,6 +194,13 @@ check('CSP header (Report-Only or Enforce) is present and strictly configured', 
       'Content-Security-Policy-Report-Only must not include upgrade-insecure-requests'
     );
   }
+});
+
+check('Zod runs jitless, configured before any other module import in main.tsx', () => {
+  const read = (file: string) => fs.readFileSync(path.join(rootDir, file), 'utf8');
+  const firstImport = read('src/main.tsx').match(/^import\s.*$/m)?.[0].trim();
+  assert.equal(firstImport, "import './lib/zodConfig';");
+  assert.match(read('src/lib/zodConfig.ts'), /config\(\{\s*jitless:\s*true\s*\}\)/);
 });
 
 check('/sw.js disables immutable caching (max-age=0, must-revalidate)', () => {

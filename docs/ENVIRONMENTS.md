@@ -95,7 +95,7 @@ npm run build:production
 
 ## 🛡️ Cabeçalhos de segurança e CSP (`vercel.json`)
 
-> **Status (T-10):** `Content-Security-Policy-Report-Only` está configurado em `vercel.json`, mas **ainda não foi validado para enforce**. Testes em staging apontaram violações de `eval` (Zod) e do beacon do Cloudflare Web Analytics; as correções abaixo foram verificadas apenas localmente (build em modo mock) e **precisam ser revalidadas no navegador em staging**. Não alterne para enforce antes de completar a observação abaixo.
+> **Status (T-10):** `Content-Security-Policy` está em **modo enforce** no `vercel.json`, mas **ainda não foi validada com os fluxos reais**. A verificação feita até aqui foi local (build servido com o cabeçalho, sem login nem API autenticada). **Não promova para produção** antes de concluir a checklist abaixo em staging; se algo quebrar, veja "Como reverter".
 
 Cabeçalhos aplicados a `/(.*)` em `vercel.json` (a configuração em `vercel.json` é verificada por `npm run test:headers` — isso valida o arquivo de configuração, não os cabeçalhos efetivamente servidos no ambiente implantado):
 - `X-Content-Type-Options: nosniff`
@@ -104,11 +104,11 @@ Cabeçalhos aplicados a `/(.*)` em `vercel.json` (a configuração em `vercel.js
 - `Permissions-Policy`: restringe câmera, microfone, pagamento, USB, serial, bluetooth, sensores, `display-capture` e `browsing-topics`; mantém `geolocation=(self)` (usado pelo widget de clima).
 - `Strict-Transport-Security: max-age=31536000` (sem `preload` nem `includeSubDomains`).
 - `X-XSS-Protection`: **removido** (obsoleto e contraproducente).
-- `Content-Security-Policy-Report-Only`: política candidata antes de enforce.
+- `Content-Security-Policy`: política aplicada (enforce).
 
 ### Mapa de diretivas CSP
 
-| Diretiva | Valor | Justificativa no código | Pendências antes de enforce |
+| Diretiva | Valor | Justificativa no código | Observações e pendências |
 | :--- | :--- | :--- | :--- |
 | `default-src` | `'self'` | Negação por padrão para origens externas | — |
 | `script-src` | `'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/` | Bundles Vite (`'self'`), script do Turnstile (`TurnstileWidget.tsx`) e beacon do Cloudflare Web Analytics (ver abaixo); sem `'unsafe-eval'` nem `'unsafe-inline'` | — |
@@ -125,15 +125,9 @@ Cabeçalhos aplicados a `/(.*)` em `vercel.json` (a configuração em `vercel.js
 | `form-action` | `'self'` | Limita envios de `<form>` à própria origem (login com Google é navegação via `window.location.assign`, não `<form>`) | — |
 | `frame-ancestors` | `'none'` | Impede incorporação em `<iframe>` (defesa contra clickjacking) | — |
 
-### Política pronta para enforce (candidata)
+### `upgrade-insecure-requests`
 
-Após confirmar a origem real da API/storage e observar zero violações, a política para `Content-Security-Policy` é:
-
-```text
-default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com/beacon.min.js https://static.cloudflareinsights.com/beacon.min.js/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://images.unsplash.com https://*.carrijoga.com.br; media-src 'self' blob:; connect-src 'self' https://*.carrijoga.com.br wss://*.carrijoga.com.br https://challenges.cloudflare.com https://cloudflareinsights.com/cdn-cgi/rum; frame-src https://challenges.cloudflare.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
-```
-
-*(Nota: `upgrade-insecure-requests` deve constar apenas no cabeçalho `Content-Security-Policy` em modo enforce — navegadores ignoram essa diretiva em `Content-Security-Policy-Report-Only` e emitem aviso no console.)*
+Incluída junto com o modo enforce (navegadores a ignoram em Report-Only). A política completa está somente em `vercel.json`, para não haver cópia divergente aqui.
 
 ### Zod sem compilação dinâmica (`jitless`)
 
@@ -141,16 +135,16 @@ O Zod 4 usa `new Function` para sondar o suporte a `eval` e compilar parsers de 
 
 ### Cloudflare Web Analytics
 
-O beacon não está no código: é injetado fora do repositório (injeção automática da Cloudflare). A CSP libera apenas `/beacon.min.js` (com o sufixo de versão) e o endpoint `/cdn-cgi/rum` (o envio para a própria origem já é coberto por `'self'`). Se o serviço for desativado no painel da Cloudflare, remova essas três fontes e as asserções correspondentes em `scripts/test-security-headers.ts`.
+O beacon não está no código: é injetado fora do repositório (injeção automática da Cloudflare). A URL injetada é versionada (`/beacon.min.js/v<hash>`); a fonte sem barra cobre a URL sem versão e a fonte com `/` final cobre qualquer versão. É mais restrito que o host inteiro da [FAQ da Cloudflare](https://developers.cloudflare.com/web-analytics/faq/#what-do-i-need-to-add-to-my-content-security-policy-csp). Para sites atrás do proxy da Cloudflare o envio vai para `/cdn-cgi/rum` na própria origem (`'self'`); o endpoint `https://cloudflareinsights.com/cdn-cgi/rum` cobre o caso sem proxy. Se o serviço for desativado no painel da Cloudflare, remova essas três fontes e as asserções correspondentes em `scripts/test-security-headers.ts`.
 
-Erros de CORS/integridade (SRI) no beacon **não são causados pela CSP** (Report-Only não bloqueia nada) nem pelo service worker (não intercepta cross-origin), e nenhuma mudança neste repositório os corrige. Verifique em um perfil sem extensões/bloqueadores e compare o `integrity` do `<script>` injetado com o arquivo recebido. Não remova o `integrity`.
+Erros de CORS/integridade (SRI) no beacon **não são causados pela CSP** (um bloqueio por CSP aparece como violação de `script-src`) nem pelo service worker (não intercepta cross-origin), e nenhuma mudança neste repositório os corrige. Verifique em um perfil sem extensões/bloqueadores e compare o `integrity` do `<script>` injetado com o arquivo recebido. Não remova o `integrity`.
 
-### Como observar violações (sem endpoint `report-uri`/`report-to`)
+### Checklist de validação em staging (obrigatória antes de produção)
 
-Atualmente não existe endpoint coletor de relatórios CSP (`report-uri`/`report-to`) na API; não foi adicionada diretiva de relatório apontando para rota inexistente. Um coletor (rota própria ou serviço externo) exige decisão à parte; sem ele, só se enxergam violações dos navegadores em que você testar (um aviso do navegador sobre Report-Only sem `report-uri` é esperado). Para observar antes de ativar enforce:
+Não há endpoint coletor (`report-uri`/`report-to`): só se enxergam violações dos navegadores em que você testar. Use staging com a API real (`VITE_DATA_MODE=api`); **modo mock não aprova nenhum fluxo**.
 
-1. Implante o build com `Content-Security-Policy-Report-Only` em staging/produção.
-2. Abra o **DevTools → Console** (marque *Preserve log*) e **Network**, e opcionalmente execute no console:
+1. Confirme no Network que a resposta do documento traz `Content-Security-Policy` e que `VITE_API_URL` do ambiente está em `*.carrijoga.com.br` (HTTPS).
+2. Abra o **DevTools → Console** com *Preserve log* e, opcionalmente, execute:
    ```js
    window.addEventListener('securitypolicyviolation', (e) => {
      console.table([{
@@ -162,15 +156,22 @@ Atualmente não existe endpoint coletor de relatórios CSP (`report-uri`/`report
      }]);
    });
    ```
-3. Percorra todos os fluxos críticos: `/login` (com Turnstile e clique em Google OAuth), `/register`, `/recovery-password`, `/verify-email`, `/invite`, `/dashboard` (clima + SignalR), `/shopping` (SignalR + modo mercado), `/financial` (gráficos + transações), notificações (com som de toast ativado e abertura de anexos) e troca de avatar/foto de perfil.
-4. Confirme **zero** mensagens `[Report Only] Refused to ...` e nenhuma falha de conexão `wss://` ou imagem/fonte.
+3. Percorra, em perfil sem extensões:
+   - login convencional, logout e refresh de sessão (F5);
+   - Google OAuth de ponta a ponta (ida e volta em `/auth/google/callback`);
+   - Turnstile em `/login`, `/register` e `/recovery-password`, além de `/verify-email` e `/invite`;
+   - dashboard (clima), SignalR conectado (`wss://`) em compras e notificações com duas sessões;
+   - avatares, preview e upload de foto, anexos (abrir/baixar), importação e exportação de CSV;
+   - gráficos, fontes, animações e som de toast;
+   - Service Worker ativo, instalação da PWA, recarga offline e atualização a partir da versão anterior;
+   - `beacon.min.js` com status 200 e `POST …/cdn-cgi/rum` sem bloqueio.
+4. Confirme **zero** mensagens `Refused to …`/`Content Security Policy` e nenhuma violação de `eval`.
 
-### Como alternar de Report-Only para enforce
+Em deploys de **preview** da Vercel, a Vercel Toolbar (`https://vercel.live`), se estiver ativa, será bloqueada. É esperado: não libere essa origem; desative a toolbar no projeto se o aviso atrapalhar.
 
-1. Confirme a lista exata de origens (`VITE_API_URL` HTTPS + WSS e eventual storage de fotos/anexos).
-2. Em `vercel.json`, renomeie o cabeçalho `Content-Security-Policy-Report-Only` para `Content-Security-Policy` (e opcionalmente acrescente `; upgrade-insecure-requests`).
-3. Execute `npm run test:headers` e `npm run build`.
-4. Implante primeiro em staging, valide todos os fluxos acima sem erros no console/Network e só então promova para produção.
+### Como reverter
+
+A ativação está em um commit próprio: `git revert <commit>` volta para Report-Only, mantendo o Zod `jitless` e as fontes do beacon. Em emergência, o *Instant Rollback* da Vercel restaura o deploy anterior. Depois de um rollback, recarregue a página (o Service Worker usa network-first na navegação, mas guarda o shell com os cabeçalhos antigos para uso offline).
 
 ## 📦 Service worker (`public/sw.js`)
 

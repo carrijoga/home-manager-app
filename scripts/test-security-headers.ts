@@ -101,15 +101,12 @@ check('required baseline security headers are present on /(.*)', () => {
   }
 });
 
-check('CSP header (Report-Only or Enforce) is present and strictly configured', () => {
+check('CSP header is enforced and strictly configured', () => {
   const reportOnly = catchAllHeaders.get('content-security-policy-report-only');
   const enforce = catchAllHeaders.get('content-security-policy');
-  assert.ok(
-    Boolean(reportOnly) !== Boolean(enforce),
-    'expected exactly one of Content-Security-Policy-Report-Only or Content-Security-Policy'
-  );
-  const rawCsp = (enforce ?? reportOnly)!;
-  const csp = parseCsp(rawCsp);
+  assert.ok(enforce, 'Content-Security-Policy (enforce) must be present');
+  assert.equal(reportOnly, undefined, 'Content-Security-Policy-Report-Only must not coexist with enforce');
+  const csp = parseCsp(enforce);
 
   // Core lockdown directives
   assert.deepEqual(csp.get('default-src'), ["'self'"]);
@@ -187,13 +184,7 @@ check('CSP header (Report-Only or Enforce) is present and strictly configured', 
   const frameSrc = csp.get('frame-src') ?? [];
   assert.deepEqual(frameSrc, ['https://challenges.cloudflare.com']);
 
-  // Report-Only must not contain upgrade-insecure-requests (browsers warn & ignore it in Report-Only)
-  if (reportOnly && !enforce) {
-    assert.ok(
-      !csp.has('upgrade-insecure-requests'),
-      'Content-Security-Policy-Report-Only must not include upgrade-insecure-requests'
-    );
-  }
+  assert.ok(csp.has('upgrade-insecure-requests'), 'enforced CSP must include upgrade-insecure-requests');
 });
 
 check('Zod runs jitless, configured before any other module import in main.tsx', () => {

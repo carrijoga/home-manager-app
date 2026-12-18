@@ -28,6 +28,8 @@ import { LoadingProvider, useAppReady } from './contexts/LoadingContext';
 import { NotificationProvider } from './contexts/NotificationContext';
 import { OnboardingProvider } from './contexts/OnboardingContext';
 import { useTheme } from './contexts/ThemeContext';
+import { landingLanguages } from './i18n/landingLanguage';
+import type { SupportedLanguage } from './i18n/types';
 
 // Lazy loading dos módulos para code splitting
 const DashboardModule = lazy(() => import('./components/modules/Dashboard'));
@@ -50,6 +52,7 @@ const NotificationCenterPageModule = lazy(
 );
 const CategoriesSettingsPage = lazy(() => import('./pages/settings/CategoriesSettings'));
 const ChangelogPage = lazy(() => import('./pages/Changelog'));
+const Landing = lazy(() => import('./pages/Landing'));
 const Login = lazy(() => import('./pages/Login'));
 const Register = lazy(() => import('./pages/Register'));
 
@@ -97,6 +100,17 @@ const Calendar: FC = () => {
 
 const NotificationCenter: FC = () => {
   return <NotificationCenterPageModule />;
+};
+
+const StartPage = ({ home, language }: { home?: boolean; language?: SupportedLanguage }) => {
+  const { user, sessionChecked } = useApp();
+  if (!sessionChecked) return null;
+  if (user && home) return <Navigate to="/dashboard" replace />;
+  return (
+    <Suspense fallback={null}>
+      <Landing signedIn={Boolean(user)} language={language} />
+    </Suspense>
+  );
 };
 
 const AppShell: FC<{ children: ReactNode }> = ({ children }) => {
@@ -150,6 +164,11 @@ export const App: FC = () => {
               <SpotlightTour />
               <Routes>
                 {/* Rota pública */}
+                <Route path="/" element={<StartPage home />} />
+                <Route path="/conheca" element={<StartPage />} />
+                {landingLanguages.map(({ code, value }) => (
+                  <Route key={code} path={'/' + code} element={<StartPage language={value} />} />
+                ))}
                 <Route
                   path="/login"
                   element={
@@ -204,14 +223,12 @@ export const App: FC = () => {
 
                 {/* Rotas privadas com layout compartilhado */}
                 <Route
-                  path="/"
                   element={
                     <RequireAuth>
                       <HomeLayout />
                     </RequireAuth>
                   }
                 >
-                  <Route index element={<Navigate to="/dashboard" replace />} />
                   <Route
                     path="dashboard"
                     element={

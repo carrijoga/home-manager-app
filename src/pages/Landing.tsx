@@ -47,16 +47,27 @@ function Demo({ language }: { language: SupportedLanguage }) {
   const t = (key: string) => translateUiKey(key, language);
   const [selected, select] = useState(examples[0]);
   const [done, setDone] = useState(['water']);
-  const format =
-    selected.id === 'money'
-      ? new Intl.NumberFormat(language, { style: 'currency', currency: 'BRL' })
-      : new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit' });
+  const currency = new Intl.NumberFormat(language, { style: 'currency', currency: 'BRL' });
+  const time = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit' });
+  const completed = selected.rows.filter((row) => done.includes(row)).length;
+  const summary =
+    selected.id === 'money' && selected.values ? (
+      currency.format(selected.values.reduce((sum, amount) => sum + amount, 0))
+    ) : selected.id === 'calendar' ? (
+      <CalendarDays aria-hidden className="size-5" />
+    ) : (
+      `${completed} / ${selected.rows.length}`
+    );
 
   return (
-    <section id="recursos" className="bg-secondary/70 py-16 sm:py-20">
+    <section id="recursos" className="bg-secondary/70 py-10 sm:py-16">
       <div className={wrap}>
         <h2 className={cn(heading, 'text-center')}>{t('landing.demo')}</h2>
-        <div className="mx-auto mt-10 grid max-w-3xl grid-cols-2 gap-2 sm:grid-cols-4">
+        <div
+          role="group"
+          aria-label={t('landing.features')}
+          className="mx-auto mt-6 grid max-w-3xl grid-cols-2 gap-2 sm:mt-9 sm:grid-cols-4"
+        >
           {examples.map((example) => (
             <Button
               key={example.id}
@@ -70,46 +81,75 @@ function Demo({ language }: { language: SupportedLanguage }) {
             </Button>
           ))}
         </div>
-        <div className="mx-auto mt-9 grid max-w-4xl items-center gap-6 md:grid-cols-2 md:gap-16">
-          <p aria-live="polite" className="text-lg leading-relaxed text-foreground/80">
-            {t('landing.' + selected.id + 'Text')}
-          </p>
-          <ul className="divide-y divide-border rounded-3xl bg-card px-6 py-2 shadow-card">
-            {selected.rows.map((row, index) => (
-              <li key={row}>
-                {selected.values ? (
-                  <div className="flex min-h-14 items-center justify-between gap-2">
-                    {t('landing.' + row)}
-                    <strong className="text-sm">
-                      {format.format(
-                        selected.id === 'money'
-                          ? selected.values[index]
-                          : new Date(2026, 0, 1, selected.values[index]).getTime()
-                      )}
-                    </strong>
-                  </div>
-                ) : (
-                  <label className="flex min-h-14 cursor-pointer items-center gap-3">
-                    <input
-                      type="checkbox"
-                      className="peer size-5 accent-primary"
-                      checked={done.includes(row)}
-                      onChange={(event) =>
-                        setDone(
-                          event.target.checked
-                            ? [...done, row]
-                            : done.filter((item) => item !== row)
-                        )
-                      }
-                    />
-                    <span className="peer-checked:text-muted-foreground peer-checked:line-through">
-                      {t('landing.' + row)}
-                    </span>
-                  </label>
+        <div className="mx-auto mt-6 grid max-w-5xl items-center gap-5 md:mt-12 md:grid-cols-2 md:gap-12 lg:gap-20">
+          <div className="relative mx-auto aspect-[5/4] w-full max-w-[16rem] sm:max-w-xs md:max-w-none">
+            {examples.map(({ id }) => (
+              <img
+                key={id}
+                alt=""
+                src={`/assets/ninho-${id}.webp`}
+                loading="lazy"
+                decoding="async"
+                className={cn(
+                  'absolute inset-0 size-full object-contain drop-shadow-lg motion-safe:transition-opacity motion-safe:duration-300',
+                  id === selected.id ? 'opacity-100' : 'opacity-0'
                 )}
-              </li>
+              />
             ))}
-          </ul>
+          </div>
+          <div>
+            <div aria-live="polite" className="text-center md:text-left">
+              <h3 className="font-display text-2xl font-bold tracking-tight lg:text-3xl">
+                {t('landing.' + selected.id + 'Title')}
+              </h3>
+              <p className="mt-2 text-base leading-relaxed text-foreground/75 sm:text-lg">
+                {t('landing.' + selected.id + 'Text')}
+              </p>
+            </div>
+            <div className="mt-5 rounded-3xl bg-card px-5 py-2 shadow-card sm:px-6">
+              <div
+                className="flex min-h-12 items-center justify-between gap-2 border-b border-border text-sm font-semibold"
+                role="status"
+              >
+                {t('landing.' + selected.id + 'Summary')}
+                <span className="whitespace-nowrap tabular-nums text-primary">{summary}</span>
+              </div>
+              <ul className="divide-y divide-border">
+                {selected.rows.map((row, index) => (
+                  <li key={row}>
+                    {selected.values ? (
+                      <div className="flex min-h-14 items-center justify-between gap-2">
+                        {t('landing.' + row)}
+                        <strong className="text-sm">
+                          {selected.id === 'money'
+                            ? currency.format(selected.values[index])
+                            : time.format(new Date(2026, 0, 1, selected.values[index]))}
+                        </strong>
+                      </div>
+                    ) : (
+                      <label className="flex min-h-14 cursor-pointer items-center gap-3">
+                        <input
+                          type="checkbox"
+                          className="peer size-5 accent-primary"
+                          checked={done.includes(row)}
+                          onChange={(event) =>
+                            setDone(
+                              event.target.checked
+                                ? [...done, row]
+                                : done.filter((item) => item !== row)
+                            )
+                          }
+                        />
+                        <span className="peer-checked:text-muted-foreground peer-checked:line-through">
+                          {t('landing.' + row)}
+                        </span>
+                      </label>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -315,13 +355,28 @@ export default function Landing({
             ))}
           </Accordion>
         </section>
+        {!signedIn && (
+          <section className="bg-secondary/70 py-14 text-center sm:py-20">
+            <div className={wrap}>
+              <h2 className={heading}>{t('landing.finish')}</h2>
+              <p className="mb-6 mt-4 text-lg text-foreground/75">{t('landing.finishText')}</p>
+              {action}
+            </div>
+          </section>
+        )}
       </main>
       <footer className={cn(wrap, 'flex items-center justify-between border-t border-border py-8')}>
         <a href="#inicio" className="font-display flex items-center gap-2 text-xl font-bold">
           {t('landing.brand')}
           <ArrowUp className="size-4" aria-hidden />
         </a>
-        {action}
+        {signedIn ? (
+          action
+        ) : (
+          <Link className="py-3 text-sm font-semibold hover:text-primary" to="/login">
+            {t('landing.signIn')}
+          </Link>
+        )}
       </footer>
     </div>
   );

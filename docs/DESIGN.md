@@ -117,3 +117,8 @@ chores and grocery items before deciding whether to create an account. Example r
 are local to the page and reset on reload. The apartment illustration uses the warm
 palette of the app, with decorative task and shopping labels. The interactive lists
 below it use native checkboxes and the same theme tokens as the app.
+
+Each demo pairs one room with a concrete example and its result. A fixed image area
+keeps the controls in place as the visitor switches topics. The four rooms share
+the apartment’s materials, lighting and cat. Keep text out of the illustrations
+so the same assets work in every language. See the [illustration prompts](landing-illustrations.md).

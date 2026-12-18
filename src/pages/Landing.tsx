@@ -3,11 +3,13 @@ import {
   ArrowUp,
   CalendarDays,
   Check,
+  ChevronDown,
+  Globe,
   ListChecks,
   ShoppingBasket,
   Wallet,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import Logo from '@/components/common/Logo';
@@ -17,8 +19,18 @@ import {
   AccordionItem,
   AccordionTrigger,
   Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
 } from '@/components/ui';
-import { useTranslation } from '@/hooks/useTranslation';
+import {
+  detectLandingLanguage,
+  landingLanguages,
+  rememberLandingLanguage,
+} from '@/i18n/landingLanguage';
+import { translateUiKey } from '@/i18n/locales';
+import type { SupportedLanguage } from '@/i18n/types';
 import { cn } from '@/lib/utils';
 
 const examples = [
@@ -31,8 +43,8 @@ const examples = [
 const heading = 'font-display text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl';
 const wrap = 'mx-auto w-full max-w-[1280px] px-6 sm:px-10 lg:px-16';
 
-function Demo() {
-  const { t, language } = useTranslation();
+function Demo({ language }: { language: SupportedLanguage }) {
+  const t = (key: string) => translateUiKey(key, language);
   const [selected, select] = useState(examples[0]);
   const [done, setDone] = useState(['water']);
   const format =
@@ -104,8 +116,67 @@ function Demo() {
   );
 }
 
-export default function Landing({ signedIn }: { signedIn: boolean }) {
-  const { t } = useTranslation();
+function LanguageMenu({ language }: { language: SupportedLanguage }) {
+  const current = landingLanguages.find(({ value }) => value === language);
+  const label = translateUiKey('settings.general.languageLabel', language);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          className="h-11 gap-1 rounded-full px-2 font-semibold sm:gap-2"
+          aria-label={label + ', ' + current?.nativeLabel}
+        >
+          <Globe aria-hidden />
+          {current?.code.toUpperCase()}
+          <ChevronDown aria-hidden className="hidden sm:block" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-40">
+        {landingLanguages.map(({ code, value, nativeLabel }) => (
+          <DropdownMenuItem key={code} asChild className="min-h-11 cursor-pointer justify-between">
+            <Link
+              to={'/' + code}
+              lang={value}
+              hrefLang={value}
+              aria-current={value === language ? 'true' : undefined}
+              onClick={() => rememberLandingLanguage(value)}
+            >
+              {nativeLabel}
+              {value === language && <Check aria-hidden className="size-4 text-primary" />}
+            </Link>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export default function Landing({
+  signedIn,
+  language = detectLandingLanguage(),
+}: {
+  signedIn: boolean;
+  language?: SupportedLanguage;
+}) {
+  const t = (key: string) => translateUiKey(key, language);
+  useLayoutEffect(() => {
+    const previous = document.documentElement.lang;
+    const title = document.title;
+    document.documentElement.lang = language;
+    const prefix = title.match(/^\[(DEV|STAGING)\] /)?.[0] ?? '';
+    document.title =
+      prefix +
+      translateUiKey('landing.brand', language) +
+      ' — ' +
+      translateUiKey('landing.title', language) +
+      ' ' +
+      translateUiKey('landing.accent', language);
+    return () => {
+      document.documentElement.lang = previous;
+      document.title = title;
+    };
+  }, [language]);
   const action = (
     <Button
       asChild
@@ -118,17 +189,17 @@ export default function Landing({ signedIn }: { signedIn: boolean }) {
   );
   return (
     <div id="inicio" className="min-h-screen bg-background text-foreground">
-      <header
-        className={cn(wrap, 'max-sm:px-3 flex h-20 items-center justify-between gap-2 lg:h-24')}
-      >
+      <header className={cn(wrap, 'flex h-20 items-center justify-between gap-2 px-3 lg:h-24')}>
         <a
           href="#inicio"
           className="font-display flex items-center gap-1 text-xl font-extrabold tracking-tight sm:text-3xl"
         >
-          <Logo showText={false} />
+          <span className="hidden sm:block">
+            <Logo showText={false} />
+          </span>
           {t('landing.brand')}
         </a>
-        <nav className="hidden gap-9 text-sm font-semibold md:flex">
+        <nav className="hidden gap-9 text-sm font-semibold lg:flex">
           <a className="hover:text-primary" href="#recursos">
             {t('landing.features')}
           </a>
@@ -139,7 +210,8 @@ export default function Landing({ signedIn }: { signedIn: boolean }) {
             {t('landing.faq')}
           </a>
         </nav>
-        <div className="flex items-center gap-3 sm:gap-6">
+        <div className="flex items-center gap-2 sm:gap-6">
+          <LanguageMenu language={language} />
           {!signedIn && (
             <Link className="py-3 text-sm font-semibold hover:text-primary" to="/login">
               {t('landing.signIn')}
@@ -213,7 +285,7 @@ export default function Landing({ signedIn }: { signedIn: boolean }) {
             </div>
           </div>
         </section>
-        <Demo />
+        <Demo language={language} />
         <section id="como-funciona" className={cn(wrap, 'py-20')}>
           <h2 className={heading}>{t('landing.how')}</h2>
           <ol className="mt-12 grid gap-10 md:grid-cols-3">

@@ -28,6 +28,8 @@ import { LoadingProvider, useAppReady } from './contexts/LoadingContext';
 import { NotificationProvider } from './contexts/NotificationContext';
 import { OnboardingProvider } from './contexts/OnboardingContext';
 import { useTheme } from './contexts/ThemeContext';
+import { landingLanguages } from './i18n/landingLanguage';
+import type { SupportedLanguage } from './i18n/types';
 
 // Lazy loading dos módulos para code splitting
 const DashboardModule = lazy(() => import('./components/modules/Dashboard'));
@@ -100,13 +102,13 @@ const NotificationCenter: FC = () => {
   return <NotificationCenterPageModule />;
 };
 
-const StartPage = ({ preview = false }: { preview?: boolean }) => {
+const StartPage = ({ home, language }: { home?: boolean; language?: SupportedLanguage }) => {
   const { user, sessionChecked } = useApp();
   if (!sessionChecked) return null;
-  if (user && !preview) return <Navigate to="/dashboard" replace />;
+  if (user && home) return <Navigate to="/dashboard" replace />;
   return (
     <Suspense fallback={null}>
-      <Landing signedIn={Boolean(user)} />
+      <Landing signedIn={Boolean(user)} language={language} />
     </Suspense>
   );
 };
@@ -162,8 +164,11 @@ export const App: FC = () => {
               <SpotlightTour />
               <Routes>
                 {/* Rota pública */}
-                <Route path="/" element={<StartPage />} />
-                <Route path="/conheca" element={<StartPage preview />} />
+                <Route path="/" element={<StartPage home />} />
+                <Route path="/conheca" element={<StartPage />} />
+                {landingLanguages.map(({ code, value }) => (
+                  <Route key={code} path={'/' + code} element={<StartPage language={value} />} />
+                ))}
                 <Route
                   path="/login"
                   element={

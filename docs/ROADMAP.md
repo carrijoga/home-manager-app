@@ -7,7 +7,7 @@ Este documento apresenta o histórico de evolução, funcionalidades implementad
 ## 🚀 Funcionalidades Concluídas
 
 ### Apresentação pública
-- [x] Página inicial para visitantes com exemplos interativos em três idiomas. A rota `/conheca` também está disponível com sessão ativa.
+- [x] Página inicial para visitantes com exemplos interativos em três idiomas. O seletor de idioma é independente do app. As rotas `/conheca`, `/pt`, `/en` e `/es` também estão disponíveis com sessão ativa.
 
 ### 🔐 Autenticação & Gestão de Ninhos
 - [x] Login com Email/Senha e integração Google OAuth (`/auth/google/callback`).

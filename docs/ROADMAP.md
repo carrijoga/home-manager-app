@@ -6,6 +6,9 @@ Este documento apresenta o histórico de evolução, funcionalidades implementad
 
 ## 🚀 Funcionalidades Concluídas
 
+### Apresentação pública
+- [x] Página inicial para visitantes com exemplos interativos em três idiomas. A rota `/conheca` também está disponível com sessão ativa.
+
 ### 🔐 Autenticação & Gestão de Ninhos
 - [x] Login com Email/Senha e integração Google OAuth (`/auth/google/callback`).
 - [x] Cadastro de novos usuários e perfil de conta.

@@ -109,3 +109,11 @@ re-derive or would plausibly get wrong. Prefer recording the reasoning and the r
 alternative — a rule with no stated "why" gets overridden the first time it's
 inconvenient. Concrete class names and component names belong in
 `src/components/CLAUDE.md`, so they stay next to the code they govern.
+
+## Public landing page
+
+The first action on the landing page opens a household demo. Visitors can check off
+chores and grocery items before deciding whether to create an account. Example rows
+are local to the page and reset on reload. The apartment illustration uses the warm
+palette of the app, with decorative task and shopping labels. The interactive lists
+below it use native checkboxes and the same theme tokens as the app.
